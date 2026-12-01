@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tranziția: Kiosk Tycoon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@500;600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+/* VOICE: wry, gritty 1990s Romanian street trade, played straight as a management sim
+   IDEA: a RimWorld colony screen where the colony is a kiosk in front of a communist bloc
+   PICTURE: the top-down street: bloc facade, rusty garages, carpet beater, kiosk, Dacias, tram, stray dogs
+   COLOUR and TYPE: concrete greys, kiosk blue, brick red accent; Barlow Condensed numbers, Permanent Marker for cardboard signs
+   LAYOUT: status bar, map with prep/clock overlay and news strip, ledger tabs right; stacks below 1000px */
+:root{color-scheme:dark;--bg:#191b1d;--panel:#24272a;--panel2:#2d3135;--line:#3c4146;--ink:#e6e2d8;--dim:#a19e94;--acc:#b4502c;--blue:#4f86b8;--ok:#8fbf6a;--warn:#e0a040;--bad:#e3574b}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+button{font:600 14px/1 "Barlow Condensed",Barlow,sans-serif;letter-spacing:.02em;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-height:36px;cursor:pointer}
+button:hover:not(:disabled){border-color:#6a7077;background:#353a3f}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button:disabled{opacity:.38;cursor:not-allowed}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.pri:hover:not(:disabled){background:#c25a33}
+input[type=number]{font:600 16px "Barlow Condensed";width:6.2em;background:#1a1c1e;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-height:36px;text-align:right}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px max(2vw,12px);background:#121416;border-bottom:1px solid var(--line)}
+.brand{font:700 24px/1 "Barlow Condensed",sans-serif}
+.brand small{display:block;font:500 13px/1.2 Barlow;color:var(--dim)}
+.date{font:700 21px/1 "Barlow Condensed";min-width:8.5em}
+.date small{display:block;font:500 13px Barlow;color:var(--dim);margin-top:3px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 10px;font:600 17px/1.1 "Barlow Condensed";white-space:nowrap}
+.chip small{display:block;font:500 12px Barlow;color:var(--dim)}
+.speed{display:flex;gap:4px}
+.speed button{min-width:46px}
+.speed button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:10px;padding:10px max(1.5vw,10px) 14px;max-width:max(760px,calc((100vh - 200px)*1.6667 + 100px));margin:0 auto}
+.mapcol{min-width:0}
+.mapbox{position:relative;background:#0e0f10;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+canvas{display:block;width:100%;height:auto}
+#toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(18,20,22,.94);border:1px solid var(--line);padding:8px 14px;border-radius:4px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:4}
+#toast.on{opacity:1}
+.prep{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:rgba(20,22,25,.93);border:1px solid #555b61;border-radius:6px;padding:9px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:2}
+.prep[hidden]{display:none}
+.prep .pt{flex:1 1 220px}
+.prep b{font:700 18px/1.1 "Barlow Condensed";display:block}
+.prep ul{margin:3px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--dim)}
+.prep li.w{color:var(--warn)}
+.prep li.w::before{content:"! ";font-weight:700}
+.prep button{min-height:46px;font-size:18px;padding:10px 18px}
+.mapbox.dopen .prep{right:calc(min(430px,70%) + 10px)}
+.clock{position:absolute;left:10px;top:10px;background:rgba(20,22,25,.9);border:1px solid #555b61;border-radius:4px;padding:6px 12px;font:700 22px/1 "Barlow Condensed";z-index:2}
+.clock[hidden]{display:none}
+.clock small{font:500 13px Barlow;color:var(--dim);margin-left:6px}
+.news{margin:8px 0 0;padding:0;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.news li{display:grid;grid-template-columns:6.8em minmax(0,1fr);gap:10px;padding:6px 12px;border-top:1px solid var(--line);font-size:14px}
+.news li:first-child{border-top:0}
+.news time{font:600 14px "Barlow Condensed";color:var(--dim);white-space:nowrap}
+.news .bad{color:#f08a7f}.news .good{color:var(--ok)}.news .ev{color:#f2c27a}
+.rail{display:flex;flex-direction:column;gap:6px;align-self:start;position:sticky;top:10px}
+.rail button{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:66px;padding:9px 4px;font-size:13.5px;position:relative;color:var(--dim)}
+.rail button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rail button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.rail .badge{position:absolute;top:4px;right:4px;min-width:19px;height:19px;border-radius:10px;background:var(--warn);color:#141414;font:700 12px/19px Barlow;padding:0 5px}
+.rail .badge[hidden]{display:none}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:min(430px,70%);background:rgba(30,33,36,.97);border-left:1px solid #555b61;display:flex;flex-direction:column;box-shadow:-12px 0 30px rgba(0,0,0,.45);z-index:3;animation:slide .16s ease-out}
+.drawer[hidden]{display:none}
+@keyframes slide{from{transform:translateX(24px);opacity:.4}}
+.dh{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-bottom:1px solid var(--line)}
+.dh b{font:700 20px "Barlow Condensed";flex:1}
+.dh .sub{font:500 13px Barlow;color:var(--dim)}
+.dh button{min-width:44px;min-height:44px;font-size:20px;background:none;border-color:transparent}
+#panel{overflow-y:auto;padding:10px 12px;flex:1;overscroll-behavior:contain}
+
+h3{font:700 19px/1.1 "Barlow Condensed";margin:6px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h3 .sub{font:500 13px Barlow;color:var(--dim)}
+.note{color:var(--dim);font-size:13.5px;margin:0 0 10px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:10px;margin-bottom:8px}
+.card.lock{opacity:.5}
+.list{background:var(--panel2);border:1px solid var(--line);border-radius:5px;margin-bottom:8px;overflow:hidden}
+.cat{font:600 13px Barlow;color:var(--dim);padding:7px 9px 3px;background:#272b2f}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 6px 4px 8px;border-top:1px solid #383d42;min-height:50px}
+.cat+.row,.list>.row:first-child{border-top:0}
+.row.lock{opacity:.5}
+.row svg{width:28px;height:28px;display:block;background:#1d2023;border-radius:4px}
+.row .nm{font:700 15.5px/1.15 "Barlow Condensed";white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .meta{font-size:12.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .meta b{color:var(--ink);font-weight:600}
+.row .ctl{display:flex;gap:4px;align-items:center}
+.row .ctl button{min-height:44px;min-width:44px;padding:6px 7px}
+.row .ctl select{width:4.3em;min-height:44px}
+.row .ctl input{width:5em;min-height:44px}
+input[type=text]{font:600 16px Barlow;background:#1a1c1e;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-height:44px;flex:1}
+.fld{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--dim)}
+.sws{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-top:8px}
+.sws button{min-height:44px;font-size:14px;border:2px solid #111}
+.sws button.on{outline:2px solid var(--ink);outline-offset:2px}
+.spark{width:84px;height:26px;background:#1d2023;border-radius:3px}
+.pill{display:inline-block;font:700 13px/1 "Barlow Condensed";letter-spacing:.03em;padding:4px 8px;border-radius:10px;background:#3a3f45;color:var(--ink);white-space:nowrap}
+.pill.out{background:#b8352b;color:#fff}.pill.out::before{content:"\2715  "}
+.pill.low{background:var(--warn);color:#141414}.pill.low::before{content:"\25BC  "}
+.alert{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:8px 10px;margin-bottom:8px}
+.alert .al{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.alert .al button{min-height:44px}
+.alert .sum{font-size:13px;color:var(--dim);margin-top:6px}.alert .sum b{color:var(--ink);font-weight:600}
+.alert.bad{border-color:var(--bad);background:rgba(227,87,75,.1)}
+.wr{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:0 8px;align-items:center;padding:4px 6px 6px 8px;border-top:1px solid #383d42;border-left:4px solid transparent}
+.list>.wr:first-child{border-top:0}
+.wr.out{border-left-color:var(--bad);background:rgba(227,87,75,.12)}
+.wr.low{border-left-color:var(--warn);background:rgba(224,160,64,.07)}
+.wr.neg{border-left-color:var(--warn)}
+.wr>svg{grid-row:1/3;align-self:start;width:28px;height:28px;background:#1d2023;border-radius:4px}
+.wr .l1{display:flex;gap:8px;align-items:center;min-width:0;grid-column:2}
+.wr .l1 .nm{flex:1;font:700 16px/1.15 "Barlow Condensed";white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wr .rm{grid-column:3;grid-row:1;min-width:44px;min-height:44px;padding:4px;margin:-6px 0 -10px}
+.wr .l2{grid-column:2/4;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.wr .cst{font:600 14px "Barlow Condensed";color:var(--dim);white-space:nowrap}
+.wr .l2 input{width:5.2em;min-height:44px}.wr .l2 select{width:4.5em;min-height:44px}
+.wr .gain{margin-left:auto;text-align:right;font:700 17px/1.05 "Barlow Condensed";white-space:nowrap}
+.wr .gain small{display:block;font:500 12px Barlow;color:var(--dim)}
+.wr .l3{grid-column:2/4;margin-top:-2px;font-size:12.5px;color:var(--dim);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+.mbar{position:relative;flex:1 1 60px;height:6px;background:#1a1c1e;border-radius:3px;overflow:visible}
+.mbar>i{display:block;height:100%;border-radius:3px}
+.mbar>u{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink);opacity:.8;text-decoration:none}
+.need{background:rgba(227,87,75,.1);border:1px solid var(--bad);border-radius:5px;padding:8px 10px;margin-bottom:8px}
+.need b{font:700 15px "Barlow Condensed"}
+.need .tags button{min-height:44px;font-size:14px}
+.row.hl{animation:hl 1.6s ease-out}
+@keyframes hl{from{background:rgba(224,160,64,.35)}}
+.row.needs{border-left:4px solid var(--bad);padding-left:4px}
+.pro{font-weight:700}
+.prep li button{min-height:36px;padding:4px 10px;margin-left:8px;font-size:14px}
+.clock .oc{font:700 14px "Barlow Condensed";color:#fff;background:#b8352b;border-radius:10px;padding:3px 8px;margin-left:8px;vertical-align:3px}
+@media (prefers-reduced-motion:reduce){.row.hl{animation:none}}
+#tip{position:absolute;z-index:3;pointer-events:none;background:rgba(18,20,22,.96);border:1px solid #555b61;border-radius:5px;padding:7px 10px;font-size:13px;line-height:1.35;min-width:150px;max-width:240px;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#tip[hidden]{display:none}
+#tip b{font:700 16px "Barlow Condensed";display:block}
+#tip .tr{display:flex;justify-content:space-between;gap:12px}
+#tip .tr span:first-child{color:var(--dim)}
+.tgt{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.tgt input{width:3.7em!important;min-height:36px!important;padding:4px 6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:36px;padding:4px 9px;font-size:13.5px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:#3a4a5c;color:#fff;box-shadow:inset 0 -2px 0 var(--blue)}
+.wk{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:8px 10px;margin-bottom:8px;font-size:13.5px}
+.wk b.h{font:700 15px "Barlow Condensed";display:block;margin-bottom:3px}
+.wk ul{margin:0;padding-left:18px}
+.rv{color:#d9a6e8}
+.nm .sub{font:500 12px Barlow;color:var(--dim)}
+select{font:600 15px "Barlow Condensed";background:#1a1c1e;color:var(--ink);border:1px solid var(--line);border-radius:4px;min-height:40px;padding:4px 6px}
+select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.seg4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.seg4 button{padding:7px 4px;min-height:44px;font-size:14px;line-height:1.1}
+.seg4 button small{display:block;font:500 11.5px Barlow;color:var(--dim);margin-top:2px}
+.seg4 button.on{background:#3a4a5c;border-color:var(--blue)}
+.bar2{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin-bottom:8px;flex-wrap:wrap}
+.bar2 .bar{flex:1 1 80px;margin:0}
+.gh{display:flex;align-items:center;gap:8px}
+.gh b{font:700 17px "Barlow Condensed"}
+.gh .st{margin-left:auto;font:600 15px "Barlow Condensed"}
+.sw{width:14px;height:14px;border-radius:50%;border:2px solid #111;flex:none}
+.bar{display:block;height:6px;background:#1a1c1e;border-radius:3px;margin:7px 0;overflow:hidden}
+.bar>span{display:block;height:100%}
+.gr{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;color:var(--dim)}
+.gr b{color:var(--ink);font-weight:600}
+.ok{color:var(--ok)!important}.warn{color:var(--warn)!important}.bad{color:#f08a7f!important}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.btns button{flex:1 1 auto}
+.chipt{display:inline-block;font-size:12.5px;padding:2px 7px;border-radius:10px;background:#3a3f45;margin:6px 4px 0 0}
+.chipt.neg{background:#5a2e2a}.chipt.pos{background:#2f4a2c}
+.stat{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14px}
+.stat span:nth-child(even){text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+svg.chart{width:100%;height:110px;display:block;background:#1d2023;border-radius:4px}
+#modal{position:fixed;inset:0;background:rgba(5,6,8,.72);display:grid;place-items:center;padding:16px;z-index:10;overflow-y:auto}
+#modal[hidden]{display:none}
+.mcard{background:var(--panel);border:1px solid #555b61;border-radius:6px;max-width:560px;width:100%;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.6);max-height:calc(100vh - 32px);overflow-y:auto}
+.mcard h2{font:700 30px/1.05 "Barlow Condensed";margin:0 0 10px;text-wrap:balance}
+.mcard p{margin:0 0 10px}
+.mcard .btns{flex-direction:column}
+.mcard .btns button{text-align:left;min-height:46px;font-size:16px}
+table.rep{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 10px}
+table.rep th{text-align:left;font:600 13px Barlow;color:var(--dim);border-bottom:1px solid var(--line);padding:4px 6px}
+table.rep td{padding:4px 6px;border-bottom:1px solid #30353a}
+table.rep td:nth-child(n+2),table.rep th:nth-child(n+2){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 10px}
+.tag{background:#33383d;border-radius:12px;padding:3px 9px;font-size:13px}
+.tag b{color:var(--warn)}
+@media(max-width:760px){body{padding-bottom:84px}.stage{grid-template-columns:minmax(0,1fr);max-width:none}
+ .rail{position:fixed;top:auto;bottom:0;left:0;right:0;flex-direction:row;background:#121416;border-top:1px solid var(--line);padding:6px;z-index:6}
+ .rail button{flex:1;min-height:62px}
+ .drawer{position:static;width:auto;max-height:none;border:1px solid var(--line);border-radius:6px;margin-top:8px;box-shadow:none;animation:none}
+ .mapbox{overflow:visible}.mapbox.dopen .prep{right:10px}
+ .prep{position:static;border-radius:0;border-width:1px 0 0}.prep button{width:100%}}
+@media(max-width:600px){.chips{order:3;flex:1 1 100%}.date{min-width:0}.speed{margin-left:auto}.chip{font-size:15px;padding:4px 8px}.brand small{display:none}.news li{grid-template-columns:minmax(0,1fr);gap:0}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}.drawer{animation:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Tranziția<small id="bsub">Kiosk tycoon · Romania, 1990–1993</small></div>
+  <div class="date" id="date">Week of 8 Jan 1990<small>morning prep</small></div>
+  <div class="chips" id="chips"></div>
+  <div class="speed" id="speed">
+    <button data-s="0" title="Pause (Space)">Pause</button>
+    <button data-s="1" class="on" title="Normal (1)">1×</button>
+    <button data-s="2" title="Fast (2)">2×</button>
+    <button data-s="4" title="Fastest (3)">4×</button>
+  </div>
+</header>
+<main class="stage">
+  <section class="mapcol">
+    <div class="mapbox" id="mapbox">
+      <canvas id="cv" width="960" height="576" aria-label="Top-down view of your shop in front of the bloc"></canvas>
+      <div class="clock" id="clock" hidden></div><div id="tip" role="tooltip" hidden></div>
+      <div class="prep" id="prep"><div class="pt"><b id="prept">Morning, 07:30</b><ul id="prepl"></ul></div><button class="pri" id="openBtn">Open the shop</button></div>
+      <aside class="drawer" id="drawer" aria-label="Management panel"><div class="dh"><b id="dtitle">Market</b><span class="sub" id="dsub"></span><button id="dclose" aria-label="Close panel (Esc)" title="Close (Esc)">×</button></div><div id="panel"></div></aside>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <ol class="news" id="log"></ol>
+  </section>
+  <nav class="rail" id="tabs" aria-label="Management">
+    <button data-t="market" aria-controls="drawer"><svg viewBox="0 0 24 24"><path d="M3 9h18l-2 11H5z"/><path d="M8 9l2-5M16 9l-2-5"/></svg>Market<span class="badge" hidden></span></button>
+    <button data-t="shelves" aria-controls="drawer"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 12h18M8 8h2M14 8h2M8 16h2M14 16h2"/></svg>Window<span class="badge" id="bwin" hidden></span></button>
+    <button data-t="sales" aria-controls="drawer"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>Sales</button>
+    <button data-t="staff" aria-controls="drawer"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-7 8-7s7 2 8 7"/></svg>Staff<span class="badge" id="bstaff" hidden></span></button>
+    <button data-t="money" aria-controls="drawer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5v11"/></svg>Money</button>
+    <button data-t="build" aria-controls="drawer"><svg viewBox="0 0 24 24"><path d="M14 4l6 6-3 3-6-6zM11 7L4 14l3 3 7-7"/><path d="M5 19h14"/></svg>Build</button>
+  </nav>
+</main>
+<div id="modal" hidden><div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt"></h2><div id="mx"></div><div class="btns" id="mb"></div></div></div>
+
+<script>
+{
+const TS=32,MW=30,MH=18,START=Date.UTC(1990,0,8),SAVE='tranzitia-v2',VIS=3,DAYLEN=75;
+const $=id=>document.getElementById(id);
+const cv=$('cv');let cx=cv.getContext('2d');
+const rnd=Math.random,R=(a,b)=>a+rnd()*(b-a),RI=(a,b)=>Math.floor(R(a,b+1)),pick=a=>a[Math.floor(rnd()*a.length)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dOf=w=>{const t=new Date(START+Math.round(w*7)*864e5);return{y:t.getUTCFullYear(),m:t.getUTCMonth(),dd:t.getUTCDate()}};
+const wOfDate=(y,m,d)=>(Date.UTC(y,m,d)-START)/(7*864e5);
+const mIdx=w=>{const t=dOf(w);return(t.y-1990)*12+t.m};
+const monthF=w=>{const t=dOf(w);return(t.y-1990)*12+t.m+(t.dd-1)/30};
+const fmtW=w=>{const t=dOf(w);return t.dd+' '+MONTHS[t.m]+' '+t.y};
+const fmtL=v=>(v<0?'−':'')+Math.round(Math.abs(v)).toLocaleString('en-US')+' lei';
+const fmtU=v=>(v<0?'−$':'$')+(Math.abs(v)>=10000?(Math.abs(v)/1000).toFixed(1)+'k':Math.round(Math.abs(v)).toLocaleString('en-US'));
+const fmtK=v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e4?Math.round(v/1e3)+'k':v>=1e3?(v/1e3).toFixed(1)+'k':String(Math.round(v));
+const roundP=v=>v<10?Math.max(.05,Math.round(v*20)/20):v<100?Math.round(v*2)/2:v<1000?Math.round(v):v<10000?Math.round(v/5)*5:Math.round(v/10)*10;
+const fmtP=v=>(v<100?(+v.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2}):Math.round(v).toLocaleString('en-US'))+' lei';
+const ANCH=[[0,35],[10,42],[11,62],[12,90],[16,125],[22,180],[24,200],[30,290],[36,460],[42,720],[48,1270],[50,1600],[55,1700],[60,1770],[65,1990],[72,2580],[77,3050],[83,4030],[85,4200]];
+function baseRate(f){for(let i=1;i<ANCH.length;i++){const[a,va]=ANCH[i-1],[b,vb]=ANCH[i];if(f<=b)return va*Math.pow(vb/va,(f-a)/(b-a))}return ANCH.at(-1)[1]}
+
+// ---------- goods ----------
+// id, name, category, source, wholesale $, street price $, base demand, icon, colours, extras
+const RAW=[
+ ['kent','Kent','tob','europa',.55,1.15,22,'pack','#f2efe6','#1f3f8f',{sg:'KENT'}],
+ ['marlboro','Marlboro','tob','europa',.6,1.25,12,'pack','#f4f2ec','#c8202a',{sg:'MARLBORO'}],
+ ['snagov','Snagov','tob','stat',.18,.36,14,'pack','#e7dcc0','#7a2a2a'],
+ ['carpati','Carpați fără filtru','tob','stat',.08,.17,16,'pack','#d9cfae','#3a6a3a',{sg:'CARPAȚI'}],
+ ['pepsi','Pepsi','drink','import',.2,.45,13,'bottle','#1f3a6a','#e8e8e8',{cold:1,season:{5:1.3,6:1.6,7:1.6},sg:'PEPSI'}],
+ ['cola','Coca-Cola','drink','import',.22,.5,13,'bottle','#5a1a12','#d42a2a',{cold:1,from:[1991,5],season:{5:1.3,6:1.6,7:1.6},sg:'COCA-COLA'}],
+ ['brifcor','Brifcor','drink','stat',.07,.16,12,'bottle','#e8902a','#f2e9d0',{cold:1}],
+ ['borsec','Apă Borsec','drink','stat',.07,.16,9,'bottle','#9cc6e0','#2a5a9a',{cold:1}],
+ ['ursus','Bere Ursus','drink','stat',.18,.38,15,'bottle','#5a3a14','#e6d6a8',{cold:1,season:{5:1.3,6:1.5,7:1.5},sg:'BERE RECE'}],
+ ['vodka','Vodcă rusească','drink','europa',.8,1.8,7,'bottle','#e8eef2','#b02020',{season:{11:1.5,0:1.3,1:1.2}}],
+ ['whisky','Johnnie Walker','drink','import',7,15,1.4,'bottle','#7a4a14','#1a1a1a',{season:{11:2}}],
+ ['amigo','Cafea Amigo','sweet','import',.7,1.5,12,'box','#6a3a1a','#e8c040',{sg:'AVEM CAFEA'}],
+ ['rom','Ciocolată Rom','sweet','stat',.08,.18,11,'bar','#c8202a','#1f3f8f'],
+ ['snickers','Snickers','sweet','import',.2,.48,9,'bar','#5a3218','#e8e0d0',{from:[1990,6]}],
+ ['turbo','Gumă Turbo','sweet','europa',.03,.08,15,'bar','#f0d020','#d02a7a',{sg:'TURBO'}],
+ ['eugenia','Biscuiți Eugenia','sweet','stat',.06,.14,11,'box','#e8d8b0','#4a6aa0'],
+ ['pufuleti','Pufuleți','sweet','stat',.05,.12,11,'box','#f0c040','#e04020'],
+ ['banane','Banane','food','import',.3,.7,10,'banana','#efd23a','#5a4a1a',{perish:.4,sg:'BANANE'}],
+ ['portocale','Portocale','food','import',.35,.8,6,'orange','#f08a20','#3a7a2a',{perish:.3,season:{11:3,0:1.5},sg:'PORTOCALE'}],
+ ['salam','Salam de Sibiu','food','stat',2,4.2,3,'salam','#8a3a2a','#e8d8c8',{season:{11:2.2,3:1.5}}],
+ ['pateu','Pateu Ardealul','food','stat',.12,.28,8,'can','#c8c8c0','#c83a2a'],
+ ['dero','Detergent Dero','home','stat',.4,.85,6,'box','#2a7ac0','#f0f0f0'],
+ ['washgo','Șampon Wash & Go','home','import',.9,2,4,'tube','#e8e6f0','#3a8a5a',{from:[1991,0]}],
+ ['gerovital','Cremă Gerovital','home','stat',.5,1.1,4,'can','#f0ece0','#c0a040'],
+ ['hartie','Hârtie igienică','home','stat',.05,.12,8,'roll','#f0eee8','#b8b4a8'],
+ ['brichete','Brichete','misc','europa',.05,.15,10,'lighter','#e04a8a','#c0c0c0'],
+ ['casete','Casete audio TDK','media','europa',.5,1.2,5,'tape','#2a2a2a','#e8e8e8'],
+ ['muzica','Casete cu muzică','media','europa',.6,1.5,6,'tape','#d03a8a','#f0e040'],
+ ['ziar','Ziare','media','stat',.03,.07,12,'paper','#e8e4d8','#555',{perish:1}],
+ ['loz','Loz în plic','media','stat',.06,.1,7,'lotto','#e8d070','#c02a2a'],
+ ['ceas','Ceas electronic','fashion','europa',2.5,6,2.5,'watch','#3a3a3a','#9ab0a0'],
+ ['vhs','Casete video','media','europa',2,5,2.5,'vhs','#1a1a1a','#e8e8e8',{tier:1}],
+ ['blugi','Blugi turcești','fashion','europa',6,15,3,'jeans','#3a5a8a','#c0a060',{tier:1,sg:'BLUGI'}],
+ ['trening','Trening „Adidas”','fashion','europa',4,10,3,'shirt','#5a2a8a','#e8e8e8',{tier:1,sg:'TRENINGURI'}],
+ ['joe','Napolitane Joe','sweet','europa',.06,.15,10,'bar','#e8c070','#c02020',{from:[1994,0]}],
+ ['panini','Abțibilduri Mondial ’94','misc','import',.08,.2,10,'lotto','#f2e040','#2a5aa0',{from:[1994,4],until:[1994,7],sg:'ABȚIBILDURI'}],
+ ['bergen','Bergenbier','drink','europa',.21,.44,12,'bottle','#2a5a32','#e8d070',{cold:1,from:[1995,4],season:{5:1.3,6:1.5,7:1.5},sg:'BERGENBIER'}],
+ ['elite','Cafea Elite','sweet','europa',.6,1.3,10,'box','#3a2014','#d8b040',{from:[1995,8],sg:'CAFEA ELITE'}],
+ ['ursusdoza','Ursus la doză','drink','europa',.26,.56,9,'can','#c8a040','#3a2a1a',{cold:1,from:[1996,4],season:{5:1.3,6:1.5,7:1.5}}],
+ ['geaca','Geacă de piele','fashion','europa',18,42,1.2,'jacket','#1e1e1e','#4a4a4a',{tier:1,season:{10:1.4,11:1.6,0:1.6,1:1.4}}],
+];
+const ITEMS=RAW.map(([id,name,cat,src,ws,ref,w,ico,c1,c2,x={}])=>({id,name,cat,src,ws,ref,w,ico,c1,c2,...x}));
+const IT=Object.fromEntries(ITEMS.map(i=>[i.id,i]));
+const CATN={tob:'Tobacco',drink:'Drinks',sweet:'Coffee & sweets',food:'Food',home:'Household',misc:'Odds & ends',media:'Papers & tapes',fashion:'Clothes & watches'};
+const SUPS={
+ stat:{n:'ICS en-gros',s:'state · lei',cur:'lei',mult:.95,avail:.6,desc:'The state wholesale warehouse. Cheap Romanian goods, but half the list is “nu avem” on any given week.'},
+ europa:{n:'Piața Europa',s:'traders · lei',cur:'lei',mult:1,avail:.8,desc:'Turkish and Chinese goods and Western cigarettes, sold out of vans at the big wholesale market.'},
+ import:{n:'Import-Export SRL',s:'Western brands · $',cur:'usd',mult:1.12,avail:.92,desc:'A new private importer. Western brands, reliable, and dollars only.'},
+ ist:{n:'Trip to Istanbul',s:'half price · $',cur:'usd',mult:.5,desc:'Take the bus to Istanbul and buy straight from the source at about half price, in dollars. The bus costs $40 and the shop stays closed while you’re away.'},
+};
+const ARCH={
+ pens:{n:'Pensioner',pay:.85,p:{elite:1.1,joe:.6,carpati:2,snagov:1,ziar:2.5,eugenia:1.4,pateu:1.3,hartie:1.5,dero:1.2,gerovital:1.4,salam:1,borsec:1.2,loz:1.5,amigo:.8,portocale:.6}},
+ worker:{n:'Factory worker',pay:.95,p:{bergen:2,ursusdoza:1.4,carpati:1.6,snagov:1.8,ursus:2.5,vodka:1.6,kent:.7,ziar:1,pateu:1.2,brichete:1,loz:1.2,salam:.5}},
+ mom:{n:'Mother',pay:1,p:{joe:1.4,elite:1.5,eugenia:1.5,pufuleti:1.4,rom:1.2,banane:2,portocale:1.6,dero:1.8,hartie:1.5,washgo:1.6,amigo:1.4,pateu:.8,borsec:1,gerovital:1,brifcor:1}},
+ youth:{n:'Student',pay:.95,p:{bergen:1.4,ursusdoza:1.8,joe:1.2,panini:1.2,kent:1.6,marlboro:1.2,pepsi:1.6,cola:1.6,turbo:1,snickers:1.4,casete:1.5,muzica:2,blugi:1.6,trening:1.6,ursus:1,brichete:.8,vhs:1,ceas:.8}},
+ kid:{n:'Kid',pay:.8,p:{panini:3.5,joe:2,turbo:3,rom:2,pufuleti:2,snickers:1.2,pepsi:1,brifcor:1.4,cola:.8}},
+ biz:{n:'Biznisman',pay:1.45,p:{elite:1,bergen:.6,marlboro:2,kent:1.6,whisky:1.6,cola:1,amigo:1,salam:1.4,ceas:1.2,geaca:1.4,vhs:.8,vodka:.8,blugi:.6,banane:.6}},
+};
+const TRAITS={
+ hard:{n:'Hard-working',d:'serves 30% faster',c:'pos'},lazy:{n:'Lazy',d:'serves 25% slower',c:'neg'},
+ chatty:{n:'Smooth talker',d:'customers sometimes buy one more thing',c:'pos'},thief:{n:'Light fingers',d:'skims the till',c:'neg'},
+ drink:{n:'Drinker',d:'some days doesn’t show up',c:'neg'},pile:{n:'Has connections',d:'a cousin at the Financial Guard',c:'pos'},
+ boxer:{n:'Ex-boxer',d:'racketeers think twice',c:'pos'},honest:{n:'Honest',d:'never touches the till',c:'pos'},
+};
+const FN=['Mihai','Ion','Gheorghe','Vasile','Elena','Maria','Florin','Cristi','Doina','Marian','Adi','Lucica','Nelu','Viorica','Costel','Gigi','Mirela','Dorel','Aurel','Rodica','Sorin','Dana','Geta','Fănel'];
+const LN=['Popescu','Ionescu','Stan','Dumitru','Rusu','Munteanu','Radu','Constantin','Matei','Stoica','Lazăr','Dinu','Barbu','Toma'];
+const SKIN=['#e9c4a0','#d9ad86','#c99670','#f0d2b2'],HAIR=['#2a1d15','#4a3020','#6b4a2a','#1c1c1c','#8a8a86','#a06a30'];
+const UPS=[
+ {id:'shop',name:'Expand into a butic',d:'A small brick shop with a door, two counters and 16 display slots. Unlocks clothes and video tapes.',usd:1200,ok:()=>G.tier===0,go:()=>setTier(1)},
+ {id:'big',name:'Take over the old state shop',d:'A big Magazin Mixt: three counters, 28 display slots, far more customers.',usd:8000,ok:()=>G.tier===1,go:()=>setTier(2)},
+ {id:'storage',name:'Storage annex',d:'Doubles your storage space.',usd:700,ok:()=>G.tier>=1&&!G.ups.storage},
+ {id:'fridge',name:'Drinks fridge',d:'Cold drinks sell 40% better: Pepsi, Coca-Cola, beer, Brifcor, Borsec.',usd:300,ok:()=>!G.ups.fridge},
+ {id:'sign',name:'Neon NON STOP sign',d:'20% more passers-by stop.',usd:260,ok:()=>!G.ups.sign},
+ {id:'register',name:'Cash register',d:'Serving is 25% faster, and inspectors fine you less.',usd:250,ok:()=>!G.ups.register},
+ {id:'stove',name:'Wood stove',d:'Staff stay warm: no mood penalty in winter.',usd:90,ok:()=>!G.ups.stove},
+ {id:'guard',name:'Steel shutters and a guard dog',d:'Vandalism is much less likely if you refuse the racket.',usd:400,ok:()=>!G.ups.guard},
+];
+const SL=(a,y)=>a.map(x=>[x,y]);
+const SIGNS=[['Blue & cream','#2d4a6e','#f2e8d0'],['Red & white','#b8352b','#fff4e0'],['Green & yellow','#2e6b3a','#f2d24a'],['Black & gold','#1c1c1c','#e8c040'],['Cream & red','#e8e0c8','#a02020']];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SP=[
+ {name:'Chioșc',rect:{x:12.5,y:9,w:5,h:3},w:[{x:15,y:10.75}],c:[{x:15,y:12.55}],door:null,idle:{x:13.5,y:10.75},annex:null,
+  slots:SL([13.6,14.55,15.45,16.4],9.6).concat(SL([13.3,14.1,15.9,16.7],11.62))},
+ {name:'Butic',rect:{x:9,y:6,w:12,h:6},w:[{x:12.5,y:7.55},{x:17.5,y:7.55}],c:[{x:12.5,y:9.15},{x:17.5,y:9.15}],door:{x:15},idle:{x:10.6,y:10.9},annex:{x:21,y:8,w:3,h:4},
+  slots:SL([...Array(10)].map((_,i)=>9.95+i*1.01),6.6).concat([9.6,20.4].flatMap(x=>[9.4,10.2,11].map(y=>[x,y])))},
+ {name:'Magazin mixt',rect:{x:5,y:5,w:18,h:7},w:[{x:9,y:6.55},{x:14,y:6.55},{x:19,y:6.55}],c:[{x:9,y:8.15},{x:14,y:8.15},{x:19,y:8.15}],door:{x:14},idle:{x:6.7,y:7.1},annex:{x:23,y:8,w:3,h:4},
+  slots:SL([...Array(16)].map((_,i)=>5.95+i*1.07),5.6).concat([5.6,22.4].flatMap(x=>[8.7,9.5,10.3,11.1].map(y=>[x,y]))).concat(SL([10.6,11.6,16.4,17.4],10.9))},
+];
+const SCHED=[
+ [wOfDate(1990,1,5),'Decree-Law 54/1990: Romanians may again run small private businesses. Kiosks appear on every corner.','ev'],
+ [wOfDate(1990,4,20),'First free elections: Ion Iliescu wins the presidency, the FSN takes parliament.'],
+ [wOfDate(1990,5,13),'Miners arrive in Bucharest (the Mineriada). The streets are empty and you keep the shutters down all week.','bad'],
+ [wOfDate(1990,10,1),'Price liberalisation, first stage: many state prices are freed. The leu slides fast.','bad'],
+ [wOfDate(1991,3,1),'Price liberalisation, second stage. Wholesale prices jump again.','bad'],
+ [wOfDate(1991,5,1),'Coca-Cola is back in Romania. The import firms have it from this week.','ev'],
+ [wOfDate(1991,8,24),'The miners are back in Bucharest and the Roman government falls. You stay closed.','bad'],
+ [wOfDate(1991,11,8),'Referendum approves the new Constitution.'],
+ [wOfDate(1992,4,1),'Caritas, a “mutual aid game” run from Cluj, promises 8× your money in about three months. Queues around the block.','ev',()=>{G.car.open=true}],
+ [wOfDate(1992,8,27),'General elections: Iliescu is re-elected.'],
+ [wOfDate(1993,6,1),'Value-added tax (18%) is introduced. From now on you owe VAT on your margin every month.','bad',()=>{G.vat=true}],
+ [wOfDate(1993,10,15),'Inflation this year is heading past 250%. Anyone holding lei is getting poorer by the week.','bad'],
+ [wOfDate(1994,4,19),'Ioan Stoica announces that Caritas is stopping. Hundreds of thousands of depositors are left with nothing.','bad',()=>caritasCollapse(true)],
+ [wOfDate(1994,4,30),'Sticker albums for the World Cup in America reach the importers. Every kid on the bloc wants to fill one.','ev'],
+ [wOfDate(1994,5,18),'World Cup: Romania beats Colombia 3–1 in Pasadena. Hagi scores from near the touchline. Beer sells like water.','good',()=>{for(const k of['ursus','vodka'])G.mods[k]={d:1.6,w:1.05,until:G.week+4};G.mods.panini={d:1.8,w:1,until:G.week+5}}],
+ [wOfDate(1994,6,3),'Romania beats Argentina 3–2! People pour into the streets at night, honking and waving flags.','good',()=>{for(const k of['ursus','vodka','cola','pepsi'])G.mods[k]={d:2,w:1.1,until:G.week+1};G.crowd={f:1.15,until:G.week+1}}],
+ [wOfDate(1994,6,10),'Quarter-final against Sweden: 2–2, lost on penalties. Belodedici and Petrescu miss. The street is very quiet this week.','bad',()=>{G.crowd={f:.85,until:G.week+1}}],
+ [wOfDate(1994,7,1),'The interbank currency market is freed. Banks quote the leu themselves and the street money-changers lose their edge: the exchange spread narrows.','ev',()=>{G.fx=.02}],
+ [wOfDate(1994,7,25),'Ioan Stoica of Caritas is arrested. The ex-depositors in Cluj are on hunger strike.'],
+ [wOfDate(1995,4,15),'Bergenbier goes on sale. A new brewery from Blaj, with Belgian money, wants to take on Ursus.','ev'],
+ [wOfDate(1995,5,16),'The first McDonald’s in Romania opens in the Unirea department store: over 15,000 customers on day one. Half the kids on your street are in that queue.','ev',()=>{G.crowd={f:.9,until:G.week+1}}],
+ [wOfDate(1995,5,20),'Dacia shows the Nova at the Romexpo fair, the first Dacia designed in Romania. Your neighbour walks around his old 1310 twice and sighs.'],
+ [wOfDate(1995,8,15),'Elite opens a coffee factory in Bucharest. Its coffee is now on the wholesalers’ lists.','ev'],
+ [wOfDate(1995,9,15),'Mass privatisation: every adult gets ownership coupons for shares in state companies. Some people sell them on the street for the price of a few packs of Kent.','ev',()=>couponOffer()],
+ [wOfDate(1995,11,1),'Pro TV goes on air, the first private channel across the whole country. Its ads make people want brands they never asked for before.','ev',()=>{for(const k of['cola','pepsi','bergen','ursus','amigo','elite','snickers','washgo'])G.mods[k]={d:1.3,w:1,until:G.week+8}}],
+ [wOfDate(1996,3,17),'Romania’s first nuclear reactor starts up at Cernavodă. The neighbour swears the light bulbs are brighter already.'],
+ [wOfDate(1996,4,15),'Ursus starts selling beer in cans, a first for a Romanian brewery.','ev'],
+ [wOfDate(1996,5,2),'Local elections: posters on every lamp post, and the candidates buy cigarettes in bulk for their campaign workers.','',()=>{G.mods.carpati={d:1.4,w:1,until:G.week+2};G.mods.snagov={d:1.3,w:1,until:G.week+2}}],
+ [wOfDate(1996,6,5),'The heads of Dacia Felix and Credit Bank are arrested; the banks can’t pay their depositors. Your customers trust cash, in dollars, more than ever.','bad'],
+ [wOfDate(1996,10,3),'General elections. Parliament changes hands, and the presidential race goes to a second round.'],
+ [wOfDate(1996,10,17),'Emil Constantinescu wins the presidential run-off: the first peaceful change of power since 1989.','ev'],
+ [wOfDate(1996,11,10),'The coupon companies turn into investment funds (SIFs). Those who kept their coupons find out what they are worth.','',()=>couponPayout()],
+];
+const CLOSED=[[wOfDate(1990,5,13),'the Mineriada'],[wOfDate(1991,8,24),'the Mineriada']];
+
+let drawer=true,G=null,cust=[],cars=[],dogs=[],Q=[[],[],[]],BUSY=[null,null,null],speed=1,tab='market',sup='stat',modalQ=[],modalOpen=false;
+
+// ---------- helpers ----------
+const has=(w,t)=>w.traits.includes(t);
+const unlocked=i=>(!i.from||mIdx(G.week)>=(i.from[0]-1990)*12+i.from[1])&&(!i.until||mIdx(G.week)<=(i.until[0]-1990)*12+i.until[1]);
+const canShow=i=>G.tier>=(i.tier||0);
+const nowCost=i=>i.ws*G.rate*(G.mods[i.id]?.w||1);
+const nSlots=()=>SP[G.tier].slots.length;
+const storeCap=()=>Math.round([600,1600,4000][G.tier]*(G.ups.storage?2:1)*(G.capMod&&G.capMod.until>G.week?G.capMod.f:1));
+const fxS=()=>G.fx??.04;
+const stockUsed=()=>ITEMS.reduce((s,i)=>s+(G.stock[i.id]||0),0);
+const maxStaff=()=>SP[G.tier].w.length+1;
+const season=i=>i.season?.[dOf(G.week).m]||1;
+const isClosedWeek=()=>CLOSED.find(([w])=>w>=G.week&&w<G.week+1);
+function netWorth(){let v=G.lei/G.rate+G.usd+G.built*.7;for(const i of ITEMS)v+=(G.stock[i.id]||0)*i.ws;if(G.car.dep)v+=G.car.dep.amt/G.rate;return v}
+function log(txt,k=''){G.log.unshift({w:G.week,txt,k});G.log.length=Math.min(G.log.length,40);renderLog()}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)}
+
+// ---------- icons (shared by canvas and HTML) ----------
+const ICO={
+ pack:['M5 3h10v14H5z','M5 3h10v5H5z'],bottle:['M8 1h4v4l2.5 3.5V19h-9V8.5L8 5z','M5.5 11h9v4h-9z'],can:['M4 5h12v12H4z','M4 5h12v3H4z'],
+ bar:['M2 7h16v7H2z','M7 7h5v7H7z'],box:['M4 3h12v15H4z','M4 8h12v4H4z'],banana:['M3 5c1 9 10 12 15 7l-1.5-2c-4 3-9 2-11-6z','M16 9.5l2 1-.6 1.6-2-1z'],
+ orange:['M10 4a7 7 0 1 0 .01 0z','M9.5 1h2v3.5h-2z'],shirt:['M6 3l-4 3 2 4 2-1v10h8V9l2 1 2-4-4-3h-2a2 2 0 0 1-4 0z','M6 11h8v1.5H6zM6 14h8v1.5H6z'],
+ jeans:['M5 2h10l1 16h-4l-2-10-2 10H4z','M5 2h10v2H5z'],tape:['M2 5h16v10H2z','M5 8h10v4H5z'],paper:['M3 3h14v14H3z','M5 6h10v1.5H5zM5 9h10v1.5H5zM5 12h7v1.5H5z'],
+ watch:['M7 1h6v18H7z','M10 4a6 6 0 1 0 .01 0z'],tube:['M6 2h8v13l-2 4H8l-2-4z','M6 2h8v3H6z'],roll:['M10 3a7 7 0 1 0 .01 0z','M10 8a2 2 0 1 0 .01 0z'],
+ salam:['M2 8q0-3 3-3h10q3 0 3 3v4q0 3-3 3H5q-3 0-3-3z','M6 8h1.5v1.5H6zM10 11h1.5v1.5H10zM13 8h1.5v1.5H13z'],lighter:['M7 5h6v13H7z','M7 2h6v3.5H7z'],
+ lotto:['M3 5h14v10H3z','M3 5l7 5 7-5z'],vhs:['M2 5h16v10H2z','M4 7h12v3H4z'],jacket:['M6 2l-4 4v12h5V9h6v9h5V6l-4-4h-2l-1 4-1-4z','M9.5 6h1v12h-1z'],
+};
+const P2={};const path2=d=>P2[d]||(P2[d]=new Path2D(d));
+function icoSVG(i){const[a,b]=ICO[i.ico];const flip=i.ico==='watch';return `<svg viewBox="-2 -2 24 24" aria-hidden="true"><path d="${flip?b:a}" fill="${flip?i.c2:i.c1}" stroke="#111" stroke-width="1.1"/><path d="${flip?a:b}" fill="${flip?i.c1:i.c2}" stroke="#111" stroke-width=".8"/></svg>`}
+function drawIco(i,X,Y,s){const[a,b]=ICO[i.ico];const flip=i.ico==='watch';cx.save();cx.translate(X-s/2,Y-s/2);cx.scale(s/20,s/20);cx.lineWidth=1.4;cx.strokeStyle='#111';
+ cx.fillStyle=flip?i.c2:i.c1;cx.fill(path2(flip?b:a));cx.stroke(path2(flip?b:a));cx.fillStyle=flip?i.c1:i.c2;cx.fill(path2(flip?a:b));cx.lineWidth=.8;cx.stroke(path2(flip?a:b));cx.restore()}
+
+// ---------- setup ----------
+function mkWorker(){
+ const tr=[],pool=Object.keys(TRAITS),n=rnd()<.55?1:2;
+ const bad={thief:'honest',honest:'thief',hard:'lazy',lazy:'hard'};
+ while(tr.length<n){const t=pick(pool);if(tr.includes(t)||tr.includes(bad[t]))continue;tr.push(t)}
+ let exp=R(7,10.5);if(tr.includes('hard')||tr.includes('pile'))exp+=1.8;if(tr.includes('lazy')||tr.includes('drink'))exp-=1.6;
+ const fem=rnd()<.6;
+ return{id:G.nid++,name:pick(FN)+' '+pick(LN),traits:tr,exp,wage:Math.round(exp*G.rate/5)*5,mood:60,low:0,stolen:0,known:false,absent:false,unpaid:false,
+  look:{body:'#3a6ea8',collar:1,hat:fem&&rnd()<.6?'perm':null,hair:pick(HAIR),skin:pick(SKIN)},x:SP[G.tier].idle.x,y:SP[G.tier].idle.y,spd:1}
+}
+function newGame(){
+ G={week:0,phase:'prep',t:0,lei:4000,usd:100,rate:35,rn:0,rh:[35],lastInf:0,tier:0,ups:{},stock:{},avgc:{},price:{},disp:[],offers:{},trip:false,mods:{},
+  workers:[],cands:[],rep:1,heat:0,envelopes:0,racket:{met:false,pay:false,gone:false,fee:0},car:{open:false,dep:null,dead:false},vat:false,vatOwed:0,built:0,
+  hist:[],log:[],nid:1,endAt:wOfDate(1994,0,1),ended:false,lastRep:null,day:null,weekProfit:[],sh:[],brand:{name:'La Bloc 14',col:0},par:{},rival:null,wk:null};
+ const start={kent:40,carpati:80,snagov:40,brifcor:60,turbo:160,eugenia:40};
+ for(const[id,n]of Object.entries(start)){const i=IT[id];G.stock[id]=n;G.avgc[id]=nowCost(i);G.price[id]=roundP(nowCost(i)*1.7);G.disp.push(id)}
+ const w=mkWorker();w.traits=['hard'];w.exp=9;w.wage=315;w.name='Doina Popescu';w.look.hat='perm';G.workers.push(w);
+ G.cands=[mkWorker(),mkWorker(),mkWorker()];
+ G.hist.push({w:0,nw:netWorth()});
+ cust=[];Q=[[],[],[]];BUSY=[null,null,null];
+ genOffers();
+ log('Your tin kiosk stands on the sidewalk in front of Bloc 14. Doina is behind the window.','good');
+ tab='market';setTabs();renderPanel();prepUI();
+ ev('Bucharest, January 1990',`<p>The revolution is a few weeks old. Shelves are empty and everyone wants Western goods. You have a tin kiosk, ${fmtL(4000)}, $100 and one shop assistant.</p>
+ <p><b>Every round is one market day standing in for a week.</b> Each morning, before opening:</p>
+ <p>1. <b>Market:</b> buy stock from the state warehouse, Piața Europa or the importer (dollars only).<br>2. <b>Window:</b> choose which goods customers can see. They only buy what’s on display.<br>3. Set your prices, then <b>open the shop</b>.</p>
+ <p>At closing you get a report showing what sold and what people asked for. The leu loses value every month, so re-price often and keep spare cash in dollars.</p><p><b>Goal:</b> a net worth of <b>$10,000</b> by January 1994.</p>`,[['Start the first morning',()=>{}]]);
+}
+// ---------- rival kiosk ----------
+const RIVAL_W=wOfDate(1990,3,2);
+const rivalP=id=>{const r=G.rival;return r&&r.f[id]!=null&&unlocked(IT[id])?IT[id].ref*G.rate*r.f[id]:null};
+function rivalWeek(){
+ if(!G.rival){if(G.week>=RIVAL_W){const f={};for(const i of ITEMS)if(['tob','drink','sweet'].includes(i.cat)&&!i.tier&&rnd()<.75)f[i.id]=R(.98,1.12);
+  G.rival={name:'Marian',f,last:{}};
+  ev('Competition','<p>Marian, a former tram driver, has put up a kiosk at the corner by the garages: <b>Chioșc Marian</b>. He sells cigarettes, drinks and sweets.</p><p>Customers compare prices. If yours are clearly higher than his, some will walk over to him. Hover his kiosk on the map, or check the Window tab, to see his prices.</p>',[['Noted',()=>{}]]);
+  log('Marian opens a kiosk at the corner. Customers will compare prices.','ev')}return}
+ const r=G.rival,sh=G.sh.at(-1),cuts=[];
+ for(const id in r.f){if(!unlocked(IT[id]))continue;const mine=G.price[id],rp=IT[id].ref*G.rate*r.f[id],sold=sh&&sh.u[id]||0;
+  if(G.disp.includes(id)&&mine&&sold>0&&mine<rp*.92&&r.f[id]>.9&&rnd()<.35){r.f[id]=Math.max(.88,r.f[id]*R(.92,.96));cuts.push(id)}
+  else r.f[id]=clamp(r.f[id]+(1.06-r.f[id])*.2+R(-.03,.03),.88,1.2)}
+ if(cuts.length)log(`Marian undercuts you: cheaper ${cuts.slice(0,3).map(id=>IT[id].name).join(', ')}${cuts.length>3?' and more':''}.`,'bad');
+}
+function cheapMap(){const m={};for(const k of Object.keys(SUPS)){if(k==='ist')continue;for(const o of(G.offers[k]||[]))if(!m[o.id]||o.p<m[o.id])m[o.id]=o.p}return m}
+function weekChanges(prev){
+ const now=cheapMap(),mine=new Set([...G.disp,...Object.keys(G.stock).filter(id=>G.stock[id]>0)]),up=[],down=[],gone=[],fresh=[];
+ if(!G.seen){G.week--;G.seen=Object.fromEntries(ITEMS.filter(unlocked).map(i=>[i.id,1]));G.week++}
+ for(const id in now){if(!G.seen[id]){G.seen[id]=1;if(G.week>1)fresh.push(id);continue}if(!(id in prev))continue;const ch=now[id]/prev[id]-1;if(!mine.has(id))continue;if(ch>.08)up.push([id,ch]);else if(ch<-.08)down.push([id,ch])}
+ for(const id of G.disp)if(!(id in now)&&(id in prev))gone.push(id);
+ const rv=G.rival&&G.week===Math.ceil(RIVAL_W)?[]:[];
+ G.wk={week:G.week,rate:G.rh.length>1?G.rate/G.rh.at(-2)-1:0,up:up.sort((a,b)=>b[1]-a[1]),down:down.sort((a,b)=>a[1]-b[1]),gone,fresh:fresh.filter(id=>!IT[id].from||true).slice(0,6)};
+ const n=up.length+down.length+gone.length+fresh.length;if(n)log(`Wholesale this week: ${[up.length&&up.length+' dearer',down.length&&down.length+' cheaper',gone.length&&gone.length+' of your goods missing',fresh.length&&'new: '+fresh.map(id=>IT[id].name).join(', ')].filter(Boolean).join(', ')}.`,'');
+}
+function genOffers(){
+ const q=i=>i.ws>=2?Math.round(clamp(60/i.ws,4,30)*R(.6,1.4)):Math.round(clamp(i.w*14,30,300)*R(.5,1.5));
+ const o={};
+ for(const s of['stat','europa','import']){const S=SUPS[s];o[s]=ITEMS.filter(i=>i.src===s&&unlocked(i)&&rnd()<S.avail).map(i=>({id:i.id,p:i.ws*S.mult*R(.9,1.15)*(G.mods[i.id]?.w||1),q:q(i)}))}
+ o.ist=ITEMS.filter(i=>i.src==='europa'&&unlocked(i)).map(i=>({id:i.id,p:i.ws*.5*R(.9,1.1),q:q(i)*2}));
+ G.offers=o;
+}
+
+// ---------- weekly cycle ----------
+function openShop(){
+ if(G.phase!=='prep')return;
+ const cl=isClosedWeek();
+ G.day={sold:{},rev:{},prof:{},asked:{},pricey:{},out:{},served:0,empty:0,gaveUp:0,takings:0,closed:cl?cl[1]:G.trip?'your Istanbul trip':null};
+ if(G.day.closed){G.phase='open';closeShop();return}
+ for(const w of G.workers)w.absent=has(w,'drink')&&rnd()<.15;
+ const t=dOf(G.week);
+ const n=Math.round([42,74,110][G.tier]*(G.ups.sign?1.2:1)*([5,6,7].includes(t.m)?1.05:1)*G.rep*(G.crowd&&G.crowd.until>G.week?G.crowd.f:1)*R(.9,1.1));
+ G.spawnQ=[...Array(n)].map(()=>R(.02,.94)).sort((a,b)=>a-b);
+ G.phase='open';G.t=0;closeDrawer();prepUI();
+ const ab=G.workers.filter(w=>w.absent);if(ab.length)log(`${ab.map(w=>w.name).join(', ')} didn’t show up today.`,'bad');
+}
+function closeShop(){
+ G.phase='report';
+ for(const c of cust)if(c.st!=='out'){c.st='out';c.path=exitPath(c)}
+ Q=[[],[],[]];BUSY=[null,null,null];
+ const d=G.day;let wages=0,short=0;
+ for(const w of G.workers){if(G.lei>=w.wage){G.lei-=w.wage;wages+=w.wage;w.unpaid=false}else{w.unpaid=true;short++}}
+ let prot=0;if(G.racket.met&&!G.racket.gone&&G.racket.pay){prot=G.racket.fee*G.rate;G.lei-=prot}
+ const spoiled=[];for(const i of ITEMS)if(i.perish&&G.stock[i.id]>0){const n=Math.ceil(G.stock[i.id]*i.perish);G.stock[i.id]-=n;spoiled.push(`${i.name} ×${n}`)}
+ const gp=Object.values(d.prof).reduce((a,b)=>a+b,0);
+ G.weekProfit.push((gp-wages-prot)/G.rate);
+ G.lastRep={asked:d.asked,pricey:d.pricey,out:d.out};
+ if(!d.closed){const pu={};for(const id in d.prof)pu[id]=d.prof[id]/G.rate;G.sh.push({w:G.week,u:{...d.sold},p:pu,a:{...d.asked},o:{...d.out},disp:[...G.disp]});if(G.sh.length>12)G.sh.shift()}
+ const top=Object.keys(d.sold).sort((a,b)=>d.rev[b]-d.rev[a]);
+ const tagList=(o,f=x=>x)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id,n])=>`<span class="tag">${IT[id].name} <b>×${n}</b></span>`).join('');
+ let h='';
+ if(d.closed)h+=`<p>The shop stayed closed this week because of ${d.closed}.</p>`;
+ else h+=`<div class="stat"><span>Customers served</span><span>${d.served}</span><span>Left empty-handed</span><span class="${d.empty>d.served/3?'bad':''}">${d.empty}</span><span>Takings</span><span>${fmtL(d.takings)}</span><span>Gross profit</span><span class="${gp<0?'bad':'ok'}">${fmtL(gp)} (${fmtU(gp/G.rate)})</span><span>Wages paid</span><span>−${fmtL(wages)}</span>${prot?`<span>Protection money</span><span>−${fmtL(prot)}</span>`:''}<span>Profit after wages</span><span class="${gp-wages-prot<0?'bad':'ok'}">${fmtU((gp-wages-prot)/G.rate)}</span></div>`+
+ (top.length?`<table class="rep"><thead><tr><th>Sold</th><th>Units</th><th>Takings</th><th>Profit</th></tr></thead><tbody>${top.slice(0,10).map(id=>`<tr><td>${IT[id].name}</td><td>${d.sold[id]}</td><td>${fmtL(d.rev[id])}</td><td class="${d.prof[id]<0?'bad':''}">${fmtL(d.prof[id])}</td></tr>`).join('')}</tbody></table>`:'<p class="bad">Nothing sold today.</p>')+
+ (Object.keys(d.asked).length?`<p style="margin:0">Asked for, but not in your window:</p><div class="tags">${tagList(d.asked)}</div>`:'')+
+ (Object.keys(d.out).length?`<p style="margin:0">Sold out, customers wanted more:</p><div class="tags">${Object.entries(d.out).sort((x,y)=>y[1]-x[1]).slice(0,8).map(([id,n])=>`<span class="tag">${IT[id].name} <b>×${n}</b>${d.outAt&&d.outAt[id]!=null?` · out from ${clockStr(d.outAt[id])}`:''}</span>`).join('')}</div>`:'')+
+ (d.rival&&Object.keys(d.rival).length?`<p style="margin:0">Went to Marian’s instead, he was cheaper:</p><div class="tags">${tagList(d.rival)}</div>`:'')+
+ (Object.keys(d.pricey).length?`<p style="margin:0">“Too expensive!”:</p><div class="tags">${tagList(d.pricey)}</div>`:'');
+ if(short)h+=`<p class="bad">Not enough lei for wages: ${short} employee${short>1?'s':''} went unpaid.</p>`;
+ if(spoiled.length)h+=`<p class="note">Spoiled or out of date overnight: ${spoiled.join(', ')}.</p>`;
+ ev(d.closed?'Closed this week':'Closing time, 20:00',h,[['Next morning',()=>nextWeek()]]);
+ prepUI();renderPanel();
+}
+function nextWeek(){
+ const prevM=dOf(G.week).m;G.week++;const d=dOf(G.week);
+ G.rn=clamp(G.rn+R(-.02,.02),-.06,.06);G.rate=baseRate(monthF(G.week))*(1+G.rn);
+ G.rh.push(G.rate);if(G.rh.length>5)G.rh.shift();G.lastInf=G.rh.length>=5?G.rate/G.rh[0]-1:0;
+ for(const k in G.mods)if(G.mods[k].until<=G.week)delete G.mods[k];
+ G.trip=false;
+ for(const s of SCHED)if(s[0]>=G.week-1&&s[0]<G.week){log(s[1],s[2]||'');s[3]&&s[3]()}
+ if(d.m!==prevM)newMonth(d);
+ const winter=[11,0,1].includes(d.m);
+ for(const w of[...G.workers]){
+  const real=w.wage/G.rate;
+  const tg=clamp(55+clamp((real/w.exp-1)*90,-50,35)-(winter&&!G.ups.stove?15:0)-(w.unpaid?30:0),0,100);
+  w.mood+=(tg-w.mood)*.4;
+  w.spd=(has(w,'hard')?1.3:has(w,'lazy')?.75:1)*(w.mood<30?.75:w.mood>75?1.1:1)*(G.ups.register?1.25:1);
+  if(w.mood<15){if(++w.low>=2){fire(w,true);continue}}else w.low=0;
+  if(has(w,'thief')&&!w.known&&w.stolen>0&&rnd()<.12)thiefEvent(w);
+ }
+ const dep=G.car.dep;if(dep&&!G.car.dead&&G.week>=dep.due){const p=dep.amt*8;G.lei+=p;G.car.dep=null;log(`Caritas pays out: ${fmtL(p)} for your ${fmtL(dep.amt)} deposit.`,'good')}
+ if(G.racket.met&&!G.racket.gone&&!G.racket.pay){const boxer=G.workers.some(w=>has(w,'boxer'));if(rnd()<.09*(G.ups.guard?.3:1)*(boxer?.5:1))vandal()}
+ if(rnd()<.05+.02*G.tier)inspection();
+ if(!G.racket.met&&G.week>=wOfDate(1991,0,1)&&rnd()<.08)racketMeet();
+ if(rnd()<.25)shortage(d);
+ flavour();
+ if(G.heat>0&&rnd()<G.heat*.008)investigation();
+ if(G.car.open&&!G.car.dead&&d.y>=1993&&rnd()<.008+.005*(mIdx(G.week)-36))caritasCollapse(false);
+ const prevO=cheapMap();rivalWeek();
+ genOffers();weekChanges(prevO);
+ G.phase='prep';G.t=0;tab='market';drawer=true;setTabs();
+ if(G.week>=G.endAt&&!G.ended)endGame();
+ save();prepUI();renderPanel();
+}
+function newMonth(d){
+ if(G.vatOwed>0){G.lei-=G.vatOwed;log(`VAT paid for last month: ${fmtL(G.vatOwed)}.`);G.vatOwed=0}
+ G.hist.push({w:G.week,nw:netWorth()});
+ G.cands=[mkWorker(),mkWorker(),mkWorker()];
+ const wp=G.weekProfit.slice(-4),avg=wp.length?wp.reduce((a,b)=>a+b,0)/wp.length:0;
+ log(`${MONTHS[(d.m+11)%12]}: average profit ${fmtU(avg)} a week. The leu lost ${Math.round(Math.max(0,G.lastInf)*100)}% this month (${Math.round(G.rate)} lei/$).`);
+}
+function shortage(d){
+ const ops=[
+  ()=>{G.mods.amigo={d:2,w:1.5,until:G.week+4};log('Coffee shortage in town: people will pay anything for Amigo, but the importer has raised prices.','ev')},
+  ()=>{G.mods.banane={d:1.3,w:.55,until:G.week+3};log('A banana ship reached Constanța. Bananas are cheap at the importer for a few weeks.','ev')},
+  ()=>{G.mods.kent={d:1.2,w:1.4,until:G.week+3};G.mods.marlboro={d:1.1,w:1.3,until:G.week+3};log('Police raid on cigarette smugglers: Western cigarettes are scarce and expensive.','ev')},
+  ()=>{G.mods.carpati={d:1.5,w:1.2,until:G.week+3};G.mods.snagov={d:1.4,w:1.2,until:G.week+3};log('The state tobacco factory is behind on deliveries. Romanian cigarettes are hard to find.','ev')},
+  ()=>{G.mods.muzica={d:2,w:1,until:G.week+4};log('A new hit is on every radio. Everyone wants it on cassette.','ev')},
+  ()=>{G.mods.salam={d:1.8,w:1.3,until:G.week+3};G.mods.pateu={d:1.4,w:1,until:G.week+3};log('Meat shortage at the state shops: queues for anything you can put on bread.','ev')},
+ ];
+ if([5,6,7].includes(d.m))ops.push(()=>{for(const k of['pepsi','cola','ursus','brifcor','borsec'])G.mods[k]={d:1.6,w:1,until:G.week+2};log('Heat wave. Everyone wants something cold to drink.','ev')});
+ if(G.tier>=1)ops.push(()=>{G.mods.blugi={d:2,w:1,until:G.week+4};G.mods.trening={d:1.8,w:1,until:G.week+4};log('Everyone at the bloc wants Turkish jeans and tracksuits this month.','ev')});
+ pick(ops)();
+}
+
+// ---------- customers ----------
+function pickArch(){const y=dOf(G.week).y-1990;const W={pens:.23,worker:.22,mom:.2,youth:.17,kid:.12,biz:.04+.015*y};let r=rnd()*Object.values(W).reduce((a,b)=>a+b,0);for(const k in W){if((r-=W[k])<=0)return k}return'pens'}
+function lookFor(a){
+ const s=pick(SKIN),h=pick(HAIR);
+ switch(a){
+  case'pens':return rnd()<.5?{body:pick(['#5a5650','#4a4038','#6a5a48']),hat:'caciula',hatc:pick(['#3a2a1a','#5a4030','#6b5a4a']),hair:'#9a9a96',skin:s,bag:'#c8c0a0'}:{body:pick(['#5a4a5a','#4a4038','#6a5a48']),hat:'batic',hatc:pick(['#3a3a3a','#6a3a3a','#4a4a6a']),hair:'#9a9a96',skin:s,bag:'#b8b8a8'};
+  case'worker':return{body:'#3d5f86',hat:'cap',hatc:'#2a2a2a',hair:h,skin:s,must:rnd()<.5};
+  case'mom':return{body:pick(['#a0506a','#6a8a5a','#8a6aa0','#c0804a','#b84a3a']),hat:rnd()<.5?'batic':'perm',hatc:pick(['#d04040','#e0b040','#4060a0','#e8e8e8']),hair:h,skin:s,bag:pick(['#e6e6e6','#c84040'])};
+  case'youth':return{body:pick(['#6a3aa0','#1a8a8a','#c03a7a','#2a4ab0','#1a1a1a']),stripe:pick(['#f0f0f0','#f0d020','#20c0c0']),hat:'mullet',hair:h,skin:s};
+  case'kid':return{body:pick(['#e04040','#40a0e0','#f0c020','#40b060']),small:1,hair:h,skin:s};
+  default:return{body:'#1c1c1c',hat:'shades',chain:1,must:1,hair:'#1c1c1c',skin:s};
+ }
+}
+function makeWishes(a){
+ const pool=ITEMS.filter(unlocked),P=ARCH[a].p;
+ const ws=pool.map(i=>i.w*(P[i.id]||.12)*season(i)*(G.mods[i.id]?.d||1)*(i.cold&&G.ups.fridge?1.4:1));
+ const n=1+(rnd()<.6)+(rnd()<.3),out=[];
+ for(let k=0;k<n;k++){let tot=ws.reduce((x,y)=>x+y,0),r=rnd()*tot,j=0;while(j<ws.length-1&&r>ws[j]){r-=ws[j];j++}const i=pool[j];ws[j]=0;out.push({id:i.id,q:i.ref<.3?RI(1,4):i.ref<2?RI(1,2):1})}
+ return out;
+}
+function spawnCust(){
+ const s=SP[G.tier],side=rnd()<.5,sy=R(12.65,13.75),a=pickArch();
+ const c={x:side?-.6:MW+.6,y:sy,sy,side,a,L:lookFor(a),wish:makeWishes(a),st:'in',path:[],bub:null,pat:R(.1,.14),spot:-1};
+ c.path=s.door?[{x:s.door.x,y:sy},{x:s.door.x,y:12.4},{x:s.door.x,y:11.1}]:[{x:s.c[0].x+(side?-1.4:1.4),y:sy}];
+ cust.push(c);
+}
+function join(c){
+ const st=workerSpots().map((w,i)=>w?i:-1).filter(i=>i>=0).sort((a,b)=>Q[a].length-Q[b].length);
+ if(!st.length||Q[st[0]].length>=6){G.day.gaveUp++;G.day.empty++;G.rep=clamp(G.rep-.004,.6,1.25);c.st='out';c.path=exitPath(c);c.bub={s:'x',life:.04};return}
+ c.spot=st[0];c.st='q';Q[c.spot].push(c);
+}
+function qpos(i,k){const s=SP[G.tier],p=s.c[i];if(!s.door)return{x:p.x+k*.75,y:p.y};return{x:p.x+.75*Math.max(0,k-2)*(p.x<=s.door.x?-1:1),y:p.y+.8*Math.min(k,2)}}
+function exitPath(c){const s=SP[G.tier],ex={x:c.side?MW+.6:-.6,y:c.sy};return s.door?[{x:s.door.x,y:11.1},{x:s.door.x,y:12.4},{x:s.door.x,y:c.sy},ex]:[{x:c.x,y:c.sy},ex]}
+function leave(c,b){const q=Q[c.spot]||[];const k=q.indexOf(c);if(k>=0)q.splice(k,1);c.st='out';c.path=exitPath(c);c.bub=b}
+function workerSpots(){const out=[],n=SP[G.tier].w.length;for(const w of G.workers){if(w.absent)continue;if(out.length<n)out.push(w)}while(out.length<n)out.push(null);return out}
+function soldOut(id){const d=G.day;d.outAt=d.outAt||{};if(d.outAt[id]==null){d.outAt[id]=G.t;const m=clockStr(G.t);toast(`${IT[id].name} sold out at ${m}`);log(`${IT[id].name} sold out at ${m}.`,'bad')}}
+function sell(c,w){
+ const d=G.day;let total=0,why=null;
+ const wl=[...c.wish];if(has(w,'chatty')&&rnd()<.3){const x=G.disp.filter(id=>G.stock[id]>0&&!wl.some(q=>q.id===id));if(x.length)wl.push({id:pick(x),q:1})}
+ for(const wi of wl){
+  let id=wi.id;
+  if(!G.disp.includes(id)){
+   const alt=G.disp.filter(x=>IT[x].cat===IT[id].cat&&G.stock[x]>0);
+   if(alt.length&&rnd()<.6)id=pick(alt);else{d.asked[id]=(d.asked[id]||0)+1;why=why||'?';continue}
+  }
+  const i=IT[id];
+  if(!(G.stock[id]>0)){d.out[id]=(d.out[id]||0)+1;why=why||'0';continue}
+  const willing=i.ref*G.rate*ARCH[c.a].pay*R(.8,1.35)*Math.sqrt(G.mods[id]?.d||1)*season(i)**.3;
+  if(G.price[id]>willing){d.pricey[id]=(d.pricey[id]||0)+1;why='$';continue}
+  {const rp=rivalP(id);if(rp&&G.price[id]>rp*1.12&&rnd()<.4){d.rival=d.rival||{};d.rival[id]=(d.rival[id]||0)+1;why='$';continue}}
+  const q=Math.min(G.stock[id],wi.q*VIS),rev=q*G.price[id];
+  G.stock[id]-=q;total+=rev;if(G.stock[id]<=0)soldOut(id);
+  d.sold[id]=(d.sold[id]||0)+q;d.rev[id]=(d.rev[id]||0)+rev;d.prof[id]=(d.prof[id]||0)+(G.price[id]-(G.avgc[id]||nowCost(i)))*q;
+  if(G.vat)G.vatOwed+=Math.max(0,(G.price[id]-(G.avgc[id]||0))*q*.18/1.18);
+ }
+ if(total===0&&rnd()<.35){const P=ARCH[c.a].p,opts=G.disp.filter(id=>G.stock[id]>0&&(P[id]||.12)>=.8&&G.price[id]<=IT[id].ref*G.rate*ARCH[c.a].pay*1.1);
+  if(opts.length){const id=pick(opts),q=Math.min(G.stock[id],VIS*(IT[id].ref<.3?2:1)),rev=q*G.price[id];G.stock[id]-=q;if(G.stock[id]<=0)soldOut(id);total+=rev;d.sold[id]=(d.sold[id]||0)+q;d.rev[id]=(d.rev[id]||0)+rev;d.prof[id]=(d.prof[id]||0)+(G.price[id]-(G.avgc[id]||nowCost(IT[id])))*q;if(G.vat)G.vatOwed+=Math.max(0,(G.price[id]-(G.avgc[id]||0))*q*.18/1.18)}}
+ if(total>0){const steal=has(w,'thief')?total*.12:0;w.stolen+=steal;G.lei+=total-steal;d.takings+=total;d.served++;G.rep=clamp(G.rep+.002,.6,1.25);leave(c,{s:'+',v:total,life:.05})}
+ else{d.empty++;G.rep=clamp(G.rep-(why==='$'?.002:.003),.6,1.25);leave(c,{s:why||'?',life:.05})}
+}
+function sim(dt){
+ G.t+=dt;
+ while(G.spawnQ.length&&G.spawnQ[0]<=G.t){G.spawnQ.shift();spawnCust()}
+ const spd=300*dt;
+ for(let j=cust.length-1;j>=0;j--){
+  const c=cust[j];let tg;
+  if(!c.path.length&&c.st==='in')join(c);
+  if(c.path.length)tg=c.path[0];else if(c.st==='q')tg=qpos(c.spot,Q[c.spot].indexOf(c));else{cust.splice(j,1);continue}
+  const dx=tg.x-c.x,dy=tg.y-c.y,ds=Math.hypot(dx,dy);
+  if(ds<=spd){c.x=tg.x;c.y=tg.y;if(c.path.length)c.path.shift()}else{c.x+=dx/ds*spd;c.y+=dy/ds*spd}
+  if(c.st==='q'&&!c.path.length&&ds<.6&&!BUSY.some(b=>b&&b.c===c)){c.pat-=dt;if(c.pat<=0){G.day.gaveUp++;G.day.empty++;G.rep=clamp(G.rep-.006,.6,1.25);leave(c,{s:'x',life:.04})}}
+  if(c.bub)c.bub.life-=dt;
+ }
+ const ws=workerSpots(),s=SP[G.tier];
+ ws.forEach((w,i)=>{
+  if(!w)return;const b=BUSY[i];
+  if(b){b.t-=dt*w.spd;if(b.t<=0){BUSY[i]=null;if(b.c.st==='q')sell(b.c,w)}}
+  else{const c=Q[i][0];if(c&&c.st==='q'&&!c.path.length){const p=qpos(i,0);if(Math.hypot(c.x-p.x,c.y-p.y)<.5){const T=.007+.004*c.wish.length;BUSY[i]={c,t:T,T}}}}
+ });
+ moveWorkers(spd);
+ if(G.t>=1&&(!cust.some(c=>c.st!=='out')||G.t>=1.06))closeShop();
+}
+function moveWorkers(spd){
+ const ws=workerSpots(),s=SP[G.tier];let k=0;
+ for(const w of G.workers){const i=ws.indexOf(w);const p=i>=0&&G.phase==='open'?s.w[i]:{x:s.idle.x+(k++)*.8,y:s.idle.y};const dx=p.x-w.x,dy=p.y-w.y,ds=Math.hypot(dx,dy);if(ds<=spd){w.x=p.x;w.y=p.y}else{w.x+=dx/ds*spd;w.y+=dy/ds*spd}}
+}
+
+// ---------- events ----------
+function ev(title,html,choices){modalQ.push({title,html,choices});if(!modalOpen)nextModal()}
+function nextModal(){
+ const m=modalQ.shift();if(!m){$('modal').hidden=true;modalOpen=false;renderPanel();prepUI();const r=nextModal.ret;if(r&&r.isConnected&&r.focus)r.focus();return}
+ if(!modalOpen)nextModal.ret=document.activeElement;modalOpen=true;$('mt').textContent=m.title;$('mx').innerHTML=m.html.startsWith('<')?m.html:`<p>${m.html}</p>`;
+ const mb=$('mb');mb.innerHTML='';
+ m.choices.forEach(([l,f],i)=>{const b=document.createElement('button');b.textContent=l;if(i===0)b.className='pri';b.onclick=()=>{f();nextModal()};mb.appendChild(b)});
+ $('modal').hidden=false;$('modal').scrollTop=0;mb.firstChild&&mb.firstChild.focus();
+}
+function inspection(){
+ const fine=Math.max(60,netWorth()*.1)*G.rate*(G.ups.register?.6:1),bribe=fine*.35,conn=G.workers.find(w=>has(w,'pile'));
+ const ch=[[`Pay the fine (${fmtL(fine)})`,()=>{G.lei-=fine;log(`Paid the Financial Guard fine: ${fmtL(fine)}.`)}],
+  [`Slip them an envelope (${fmtL(bribe)})`,()=>{G.lei-=bribe;G.heat++;G.envelopes++;if(rnd()<.12){G.lei-=fine*.5;log('The new inspector is honest. Envelope refused and an extra penalty on top.','bad')}else log('The inspector pockets the envelope. Nobody saw anything… this time.')}]];
+ if(conn)ch.unshift([`Ask ${conn.name.split(' ')[0]} to call their cousin (free)`,()=>log(`${conn.name}’s cousin makes a phone call. Inspection closed, no fine.`,'good')]);
+ ev('Financial Guard inspection',`Two inspectors from the Garda Financiară go through your receipts before opening and find “irregularities”. The fine is ${fmtL(fine)}.`,ch);
+}
+function investigation(){
+ const l=Math.max(0,G.lei*.25),u=Math.max(0,G.usd*.25);
+ ev('The prosecutor’s office calls',`Someone talked about your envelopes. Lawyers and “settlements” cost you ${fmtL(l)} and ${fmtU(u)}.`,[['Pay and keep your head down',()=>{G.lei-=l;G.usd-=u;G.heat=0;log('Investigation settled. Expensive lesson.','bad')}]]);
+}
+function racketMeet(){
+ const fee=6+4*G.tier,boxer=G.workers.find(w=>has(w,'boxer'));
+ const ch=[[`Pay them $${fee} a week`,()=>{G.racket={met:true,pay:true,gone:false,fee};log(`You pay the “băieți” $${fee} a week for protection.`)}],
+  ['Refuse',()=>{G.racket={met:true,pay:false,gone:false,fee};log('You refuse the racketeers. They promise you’ll regret it.','bad')}]];
+ if(boxer)ch.push([`Let ${boxer.name.split(' ')[0]} talk to them`,()=>{if(rnd()<.6){G.racket={met:true,pay:false,gone:true,fee};log(`${boxer.name} has a quiet word. The racketeers don’t come back.`,'good')}else{G.racket={met:true,pay:false,gone:false,fee};log(`${boxer.name} squared up, but they’ll be back with friends.`,'bad')}}]);
+ ev('“Protection”',`Two men in leather jackets lean on the counter. For $${fee} a week, in dollars or lei, “nothing will happen to the windows”.`,ch);
+}
+function vandal(){
+ let lost=0;for(const i of ITEMS){const n=Math.floor((G.stock[i.id]||0)*.35);lost+=n*i.ws;G.stock[i.id]-=n}
+ const rep=(50+40*G.tier)*G.rate;G.lei-=rep;
+ log(`Night-time visit from the racketeers: windows smashed, about $${Math.round(lost)} of stock gone, repairs ${fmtL(rep)}.`,'bad');toast('Your shop was vandalised overnight');
+}
+function thiefEvent(w){
+ w.known=true;
+ ev('The till is short',`The numbers don’t add up. ${w.name} has been skimming: about ${fmtL(w.stolen)} so far.`,[[`Fire ${w.name.split(' ')[0]}`,()=>fire(w)],['Give a warning and keep them',()=>{w.mood-=10;log(`${w.name} got a warning. You keep an eye on the till.`)}]]);
+}
+function couponOffer(){
+ const price=Math.round(25*G.rate/100)*100;
+ ev('A pensioner with coupons',`<p>Nea Ilie from the ground floor waves his privatisation coupon booklet. “I won’t live to see these shares. Give me ${fmtL(price)} and it’s yours.”</p><p>Nobody knows yet what the coupons will be worth.</p>`,
+  [[`Buy it (${fmtL(price)})`,()=>{if(G.lei<price){log('You don’t have the lei on you. Nea Ilie sells to the man at the bus stop.');return}G.lei-=price;G.coupons=(G.coupons||0)+1;log(`You buy Nea Ilie’s coupon booklet for ${fmtL(price)}.`)}],['No, thank you',()=>log('Nea Ilie sells his coupons to the man at the bus stop.')]]);
+}
+function couponPayout(){
+ if(!G.coupons)return;const v=Math.round(R(8,90));G.usd+=v*G.coupons;
+ log(`Your coupon shares in an investment fund are worth about ${fmtU(v*G.coupons)}. You sell them to a broker for dollars.`,v>25?'good':'bad');G.coupons=0;
+}
+const FLAV={
+ rest:()=>{if((G.stock.turbo||0)<20)return false;G.stock.turbo-=20;G.rep=clamp(G.rep+.01,.6,1.25);log('Nobody in town has small coins. Like every shop, you give change in Turbo gum. Twenty pieces gone, nobody complains.');},
+ soap:()=>{G.crowd={f:.9,until:G.week+1};log('The whole bloc follows the same Latin American soap opera. While it’s on, the street is empty.');},
+ wedding:()=>{const beer=['bergen','ursus','ursusdoza'].filter(id=>(G.stock[id]||0)>=12&&G.price[id]),vod=(G.stock.vodka||0)>=6&&G.price.vodka;if(!beer.length)return false;
+  const b=beer[0],nb=Math.min(G.stock[b],60),nv=vod?Math.min(G.stock.vodka,12):0,tot=nb*G.price[b]+nv*(G.price.vodka||0);
+  ev('A wedding on Saturday',`<p>Nea Costel’s daughter is getting married. He wants ${nb} × ${IT[b].name}${nv?` and ${nv} × vodka`:''} at your prices: ${fmtL(tot)}, cash.</p>`,
+   [['Sell it to him',()=>{G.stock[b]-=nb;if(nv)G.stock.vodka-=nv;G.lei+=tot;G.rep=clamp(G.rep+.02,.6,1.25);log(`Sold the wedding order to Nea Costel: ${fmtL(tot)}. You’re invited to the party.`,'good')}],['Keep the stock for regulars',()=>log('You tell Nea Costel to try the Metro... which doesn’t exist yet. He goes to Marian.')]]);},
+ power:()=>{for(const i of ITEMS)if(i.cold)G.mods[i.id]={d:.75,w:G.mods[i.id]?.w||1,until:G.week+1};log('Power cut on the whole street all day. Warm beer, warm Pepsi, grumpy customers.','bad');},
+ caiet:()=>{ev('“Pe caiet”',`<p>Doamna Florica from the third floor asks if she can buy on the notebook until her pension comes on the 15th.</p>`,
+   [['Open a page for her',()=>{G.rep=clamp(G.rep+.03,.6,1.25);if(rnd()<.3){const l=8*G.rate;G.lei-=l;log(`Doamna Florica moved in with her daughter in Ploiești. Her page in the notebook stays open: ${fmtL(l)}.`,'bad')}else log('Doamna Florica pays on the 15th, to the leu, and brings you a jar of zacuscă.','good')}],['Cash only, sorry',()=>{G.rep=clamp(G.rep-.01,.6,1.25);log('Doamna Florica tells the whole staircase you’ve become a capitalist.')}]]);},
+ opc:()=>{const old=['banane','portocale','ziar','salam'].filter(id=>(G.stock[id]||0)>0);if(old.length&&rnd()<.5){const f=6*G.rate;G.lei-=f;log(`The consumer protection inspector finds out-of-date ${IT[old[0]].name.toLowerCase()} at the back: ${fmtL(f)} fine.`,'bad')}else log('The consumer protection inspector checks your dates, finds nothing, and buys a pack of Carpați.');},
+ pickles:()=>{if(![9,10,11].includes(dOf(G.week).m))return false;ev('Winter pickles',`<p>Your neighbour has nowhere to keep his jars of murături and a sack of potatoes. Can they stay in your storage for a few weeks? He offers a bottle of țuică.</p>`,
+   [['Make room',()=>{G.capMod={f:.85,until:G.week+6};G.rep=clamp(G.rep+.03,.6,1.25);log('Your storage now smells of cabbage and dill. The neighbour tells everyone you’re a good man.','good')}],['No room, sorry',()=>log('The jars go on his balcony instead.')]]);},
+ moldova:()=>{for(const id of['kent','carpati','snagov','marlboro'])G.mods[id]={d:1.5,w:G.mods[id]?.w||1,until:G.week+1};G.crowd={f:1.1,until:G.week+1};log('A bus full of shoppers from Chișinău stops on your street. They buy cigarettes by the carton.','good');},
+ dog:()=>{G.rep=clamp(G.rep+.02,.6,1.25);log('A stray dog has adopted your doorstep. The kids call him Azorel and buy him pufuleți.','good');},
+};
+function flavour(){
+ if(G.week<6||rnd()>.11)return;G.flav=G.flav||{};
+ const ks=Object.keys(FLAV).filter(k=>!(G.flav[k]>G.week-52)).sort(()=>rnd()-.5);
+ for(const k of ks){if(FLAV[k]()!==false){G.flav[k]=G.week;return}}
+}
+function caritasCollapse(final){
+ if(G.car.dead)return;G.car.dead=true;G.car.open=false;
+ if(G.car.dep){const a=G.car.dep.amt;G.car.dep=null;if(!final)ev('Caritas collapses',`Caritas stops paying. Your deposit of ${fmtL(a)} is gone.`,[['Ouch',()=>{}]]);log(`Caritas has collapsed. Your ${fmtL(a)} deposit is lost.`,'bad')}
+ else if(!final)log('Caritas has collapsed. You were smart enough to stay out.','good');
+}
+function fire(w,quit){
+ G.workers=G.workers.filter(x=>x!==w);
+ log(quit?`${w.name} quit: ${pick(['“I’m off to trade in Istanbul.”','“The state factory pays better.”','“I can’t live on this money.”'])}`:`You let ${w.name} go.`,quit?'bad':'');
+ renderPanel();
+}
+function endGame(){
+ G.ended=true;const nw=netWorth();
+ const rank=nw>=10000?'Biznisman of the nineties':nw>=5000?'Respected patron':nw>=2000?'Small entrepreneur':'Still behind the kiosk window';
+ const more=G.endAt<wOfDate(1997,0,1);
+ ev(rank+(G.dev?' (debug game)':''),`<p>${fmtW(G.week)}. Your net worth is <b>${fmtU(nw)}</b>${nw>=10000?': goal reached.':'. The goal was $10,000.'}</p><p>You ran a ${SP[G.tier].name.toLowerCase()} and bribed ${G.envelopes} inspector${G.envelopes===1?'':'s'}.</p>`,
+  [...(more?[['Keep playing until 1997',()=>{G.ended=false;G.endAt=wOfDate(1997,0,1)}]]:[]),['Start a new game',()=>{try{localStorage.removeItem(SAVE)}catch(e){}newGame()}]]);
+}
+function setTier(t){
+ for(const c of cust)if(c.st!=='out'){c.st='out';c.path=[{x:c.side?MW+.6:-.6,y:c.sy}]}
+ Q=[[],[],[]];BUSY=[null,null,null];G.tier=t;
+ for(const w of G.workers){w.x=SP[t].idle.x;w.y=SP[t].idle.y}
+}
+
+// ---------- actions ----------
+function buy(src,id,n){
+ const S=SUPS[src],o=G.offers[src].find(x=>x.id===id),i=IT[id];
+ n=Math.min(n,o.q,storeCap()-stockUsed());if(n<=0)return toast(o.q?'Your storage is full':'Sold out at this supplier');
+ const unit=S.cur==='usd'?o.p:o.p*G.rate,cost=n*unit;
+ if(S.cur==='usd'){if(cost>G.usd)return toast('Not enough dollars');G.usd-=cost}else{if(cost>G.lei)return toast('Not enough lei');G.lei-=cost}
+ const lc=o.p*G.rate,have=G.stock[id]||0;
+ G.avgc[id]=((G.avgc[id]||lc)*have+lc*n)/(have+n);G.stock[id]=have+n;o.q-=n;
+ if(!G.price[id]||G.price[id]<lc)G.price[id]=roundP(nowCost(i)*1.7);
+ if(!G.disp.includes(id)&&canShow(i)&&G.disp.length<nSlots()){G.disp.push(id);toast(`${i.name} added to your window`)}
+}
+function act(a,el){
+ const d=el.dataset;
+ if(a==='sup'){sup=d.s}
+ if(a==='dbg'){dbg(d.k);return}
+ if(a==='signcol'){G.brand.col=+d.k}
+ if(a==='restock'||a==='goitem'){const w=supsFor(d.id);if(!w.length)return toast('Nobody has it this week');if(!w.includes(sup))sup=w.sort((x,y)=>(G.offers[x].find(o=>o.id===d.id).p*(SUPS[x].cur==='usd'?1:1))-(G.offers[y].find(o=>o.id===d.id).p))[0];tab='market';drawer=true;setTabs();renderPanel();const r=$('panel').querySelector(`[data-item="${d.id}"]`);if(r){r.scrollIntoView({block:'center'});r.classList.add('hl')}return}
+ if(a==='restockall'){const ids=G.disp.filter(id=>stState(id)!=='ok'),w=ids.length?supsFor(ids[0]):[];if(w.length&&!w.includes(sup))sup=w[0];tab='market';drawer=true;setTabs();renderPanel();return}
+ if(a==='fill'){fillTargets()}
+ if(a==='wsort'){wsort=d.k}
+ if(a==='fixbelow'){let n=0;for(const id of G.disp)if((G.price[id]||0)<nowCost(IT[id])){G.price[id]=roundP(nowCost(IT[id])*1.3);n++}toast(`${n} price tag${n>1?'s':''} fixed: cost +30%`)}
+ if(a==='buy'){
+  if(d.src==='ist'&&!G.trip){ev('Go to Istanbul this week?','The bus and the customs officers cost $40, and nobody opens the shop while you’re away. Everything here is about half price.',[['Book the bus ($40)',()=>{if(G.usd<40)return toast('You need $40 for the bus');G.usd-=40;G.trip=true;log('You take the overnight bus to Istanbul. The kiosk stays shut this week.','ev');buy('ist',d.id,+d.n);renderPanel();prepUI()}],['Not this week',()=>{}]]);return}
+  buy(d.src,d.id,+d.n);
+ }
+ if(a==='show'){const i=IT[d.id];if(G.disp.length>=nSlots())return toast('The window is full. Remove something first');if(!canShow(i))return toast('Needs a bigger shop');G.disp.push(d.id);if(!G.price[d.id])G.price[d.id]=roundP(nowCost(i)*1.7)}
+ if(a==='hide'){G.disp=G.disp.filter(x=>x!==d.id)}
+ if(a==='mk'){G.price[d.id]=roundP(nowCost(IT[d.id])*(1+d.m/100))}
+ if(a==='repall'){for(const id of G.disp)G.price[id]=roundP(nowCost(IT[id])*(1+d.m/100));toast(`New price tags: cost +${d.m}%`)}
+ if(a==='wage'){const w=G.workers.find(x=>x.id==d.w);w.wage=Math.max(5,Math.round(w.wage*+d.f/5)*5)}
+ if(a==='index'){const w=G.workers.find(x=>x.id==d.w);w.wage=Math.round(w.exp*G.rate*1.05/5)*5}
+ if(a==='indexall'){for(const w of G.workers)w.wage=Math.round(w.exp*G.rate*1.05/5)*5;toast('Wages matched to what staff expect in dollars')}
+ if(a==='fire'){fire(G.workers.find(x=>x.id==d.w))}
+ if(a==='hire'){if(G.workers.length>=maxStaff())return toast('No room for more staff');const k=G.cands.findIndex(x=>x.id==d.w);const w=G.cands.splice(k,1)[0];w.wage=Math.round(w.exp*G.rate/5)*5;w.x=SP[G.tier].idle.x;w.y=SP[G.tier].idle.y;G.workers.push(w);log(`Hired ${w.name}.`)}
+ if(a==='buyusd'){const n=+d.n,c=n*G.rate*(1+fxS());if(c>G.lei)return toast('Not enough lei');G.lei-=c;G.usd+=n}
+ if(a==='sellusd'){const n=+d.n;if(n>G.usd)return toast('Not enough dollars');G.usd-=n;G.lei+=n*G.rate*(1-fxS())}
+ if(a==='savelei'){const keep=G.workers.reduce((s,w)=>s+w.wage,0)*2,n=Math.floor((G.lei-keep)/(G.rate*(1+fxS())));if(n<1)return toast('Nothing spare after two weeks of wages');G.lei-=n*G.rate*(1+fxS());G.usd+=n;toast(`Bought $${n} from the money changer`)}
+ if(a==='racket'){G.racket.pay=!G.racket.pay;log(G.racket.pay?'You start paying the racketeers again.':'You stop paying the racketeers.',G.racket.pay?'':'bad')}
+ if(a==='caritas'){const n=+d.n;if(n>G.lei)return toast('Not enough lei');G.lei-=n;G.car.dep={amt:n,due:G.week+RI(13,19)};log(`Deposited ${fmtL(n)} with Caritas. Promised payout: ${fmtL(n*8)}.`,'ev')}
+ if(a==='up'){const u=UPS.find(x=>x.id===d.u);if(d.cur==='usd'){if(G.usd<u.usd)return toast('Not enough dollars');G.usd-=u.usd}else{const c=u.usd*G.rate;if(G.lei<c)return toast('Not enough lei');G.lei-=c}G.built+=u.usd;G.ups[u.id]=true;u.go&&u.go();log(`Built: ${u.name}.`,'good')}
+ renderPanel();hud();prepUI();
+}
+
+// ---------- panels ----------
+const trChips=(w,cand)=>w.traits.map(t=>t==='thief'&&(!w.known||cand)?'':`<span class="chipt ${TRAITS[t].c}" title="${TRAITS[t].d}">${TRAITS[t].n}</span>`).join('');
+const marginCls=m=>m<0?'bad':m<.25?'warn':'ok';
+const demand=id=>{const H=G.sh.slice(-3);return H.length?Math.max(...H.map(h=>h.u[id]||0)):0};
+const stState=id=>{const n=G.stock[id]||0;if(!n)return'out';const d=demand(id);return d&&n<d*.5?'low':'ok'};
+const stTxt=id=>{const n=G.stock[id]||0,s=stState(id);return s==='out'?'SOLD OUT':s==='low'?'LOW · '+n+' left':n+' left'};
+const supsFor=id=>Object.keys(SUPS).filter(k=>G.offers[k]&&G.offers[k].some(o=>o.id===id&&o.q>0));
+const SHN={stat:'ICS',europa:'Europa',import:'Import',ist:'Istanbul'};
+const sugPar=id=>{const d=demand(id);return d?Math.ceil(d*1.1/5)*5:0};
+const parOf=id=>G.par[id]!=null?G.par[id]:sugPar(id);
+const profWk=id=>{const H=G.sh.slice(-4).filter(h=>h.disp.includes(id));return H.length?H.reduce((a,h)=>a+(h.p[id]||0),0)/H.length:0};
+let wsort='prob';
+function fillTargets(){
+ let lei=0,usd=0,units=0;const miss=[];
+ for(const id of G.disp){let need=parOf(id)-(G.stock[id]||0);if(need<=0)continue;
+  const srcs=Object.keys(SUPS).filter(k=>(k!=='ist'||G.trip)&&(G.offers[k]||[]).some(o=>o.id===id&&o.q>0)).sort((x,y)=>G.offers[x].find(o=>o.id===id).p-G.offers[y].find(o=>o.id===id).p);
+  for(const k of srcs){if(need<=0)break;const o=G.offers[k].find(o=>o.id===id),S=SUPS[k],unit=S.cur==='usd'?o.p:o.p*G.rate,cash=S.cur==='usd'?G.usd:G.lei;
+   const n=Math.min(need,o.q,storeCap()-stockUsed(),Math.floor(cash/unit));if(n<=0)continue;const before=G.stock[id]||0;buy(k,id,n);const got=(G.stock[id]||0)-before;
+   if(S.cur==='usd')usd+=got*unit;else lei+=got*unit;units+=got;need-=got}
+  if(need>0)miss.push(IT[id].name)}
+ toast(units?`Bought ${units} units: ${[lei&&fmtL(lei),usd&&fmtU(usd)].filter(Boolean).join(' + ')}${miss.length?` · short on ${miss.slice(0,2).join(', ')}${miss.length>2?'…':''}`:''}`:miss.length?`Couldn’t buy: ${miss.slice(0,3).join(', ')} (money, storage or supply)`:'Everything is already at its target');
+}
+const costIn=(k,o)=>SUPS[k].cur==='usd'?o.p*G.rate:o.p*G.rate;
+const MK=[20,30,40,50,70,100,150];
+function pMarket(){
+ const used=stockUsed(),cp=storeCap();
+ let h=`<div class="bar2"><span>Storage <b data-live="store">${used} / ${cp}</b></span><span class="bar"><span data-live="storebar" style="width:${Math.min(100,used/cp*100)}%;background:var(--blue)"></span></span><span><b data-live="lei">${fmtL(G.lei)}</b> · <b data-live="usd">${fmtU(G.usd)}</b></span></div>`;
+ if(G.phase!=='prep')return h+'<p class="note">The wholesalers deliver in the morning. Come back before you open tomorrow.</p>';
+ const SH={stat:['ICS','state · lei'],europa:['Europa','traders · lei'],import:['Import','Western · $'],ist:['Istanbul','½ price · $']};
+ h+=`<div class="seg4" role="tablist">${Object.keys(SUPS).map(k=>`<button role="tab" aria-selected="${k===sup}" data-act="sup" data-s="${k}" class="${k===sup?'on':''}" title="${SUPS[k].n}">${SH[k][0]}<small>${SH[k][1]}</small></button>`).join('')}</div>`;
+ const S=SUPS[sup],off=G.offers[sup];
+ h+=`<p class="note">${S.desc}${sup==='ist'&&G.trip?' <b class="warn">You’re in Istanbul this week.</b>':''}</p>`;
+ const W=G.wk;if(W&&W.week===G.week&&(W.up.length||W.down.length||W.gone.length||W.fresh.length)){const nm=id=>esc(IT[id].name),pc=x=>(x>0?'+':'')+Math.round(x*100)+'%';
+  h+=`<div class="wk"><b class="h">What changed this week</b><ul>${W.up.length?`<li><span class="warn">Dearer:</span> ${W.up.slice(0,4).map(([id,c])=>nm(id)+' '+pc(c)).join(', ')}</li>`:''}${W.down.length?`<li><span class="ok">Cheaper:</span> ${W.down.slice(0,4).map(([id,c])=>nm(id)+' '+pc(c)).join(', ')}</li>`:''}${W.gone.length?`<li><span class="bad">Nobody has:</span> ${W.gone.map(nm).join(', ')}</li>`:''}${W.fresh.length?`<li><b class="ok">New, never sold here before:</b> ${W.fresh.map(nm).join(', ')}</li>`:''}</ul><div class="note" style="margin:4px 0 0">Cheapest wholesale price per item, in dollars, compared with last week. The leu moved ${pc(W.rate)} against the dollar.</div></div>`}
+ const need=G.disp.filter(id=>stState(id)!=='ok');
+ if(need.length){h+=`<div class="need"><b>Window needs restocking</b><div class="tags" style="margin-top:6px">${need.map(id=>{const w=supsFor(id),here=w.includes(sup);return `<button data-act="goitem" data-id="${id}" ${w.length?'':'disabled'} title="${stState(id)==='out'?'Sold out':'Running low'}">${esc(IT[id].name)} <small class="${stState(id)==='out'?'bad':'warn'}">${stState(id)==='out'?'out':'low'}</small> <small>${w.length?(here?'here':w.map(k=>SHN[k]).join(', ')):'nowhere this week'}</small></button>`}).join('')}</div></div>`}
+ if(!off.length)return h+'<div class="card">“Nu avem.” Nothing on the list this week. Try another supplier.</div>';
+ const best={};for(const k of Object.keys(SUPS))for(const o of(G.offers[k]||[]))if(o.q>0){const c=o.p*G.rate;if(!best[o.id]||c<best[o.id].c)best[o.id]={c,k}}
+ const byCat={};for(const o of off)(byCat[IT[o.id].cat]=byCat[IT[o.id].cat]||[]).push(o);
+ h+='<div class="list">';
+ for(const[cat,os]of Object.entries(byCat)){
+  h+=`<div class="cat">${CATN[cat]}</div>`;
+  for(const o of os){const i=IT[o.id],unit=S.cur==='usd'?'$'+o.p.toFixed(2):fmtP(o.p*G.rate),lock=!canShow(i),big=i.ws>=2,a=big?1:10,b=big?5:50,dis=o.q&&!lock?'':'disabled',inw=G.disp.includes(i.id);
+   const street=i.ref*G.rate,mg=street/(o.p*G.rate)-1,st=stState(i.id),cheap=best[i.id]&&best[i.id].k===sup&&Object.keys(SUPS).filter(k=>(G.offers[k]||[]).some(x=>x.id===i.id&&x.q>0)).length>1,dearer=best[i.id]&&best[i.id].k!==sup&&o.p*G.rate>best[i.id].c*1.08;
+   h+=`<div class="row ${lock?'lock':''} ${inw&&st==='out'?'needs':''}" data-item="${i.id}" title="${i.name}: ${unit} each, sells for about ${fmtP(street)}. You have ${G.stock[i.id]||0}; ${o.q} left at this supplier.${lock?' Needs a butic to display.':''}">${icoSVG(i)}
+   <div><div class="nm">${esc(i.name)}</div><div class="meta" style="white-space:normal"><b>${unit}</b> · street ${fmtP(street).replace(' lei','')} · <b class="${marginCls(mg)}">${mg>=0?'+':''}${Math.round(mg*100)}%</b>${cheap?' · <span class="ok">cheapest</span>':''}${rivalP(i.id)?` · <span class="rv">Marian ${fmtP(rivalP(i.id)).replace(' lei','')}</span>`:''}${dearer?` · <span class="warn">cheaper at ${SHN[best[i.id].k]}</span>`:''}</div><div class="meta">have <b>${G.stock[i.id]||0}</b>${inw?(st==='out'?' · <b class="bad">✕ SOLD OUT in window</b>':st==='low'?' · <b class="warn">▼ low in window</b>':' · in window'):''}${lock?' <span class="warn">· needs butic</span>':''}</div></div>
+   <div class="ctl"><button data-act="buy" data-src="${sup}" data-id="${i.id}" data-n="${a}" ${dis} aria-label="Buy ${a} ${i.name}">+${a}</button><button data-act="buy" data-src="${sup}" data-id="${i.id}" data-n="${b}" ${dis} aria-label="Buy ${b} ${i.name}">+${b}</button><button data-act="buy" data-src="${sup}" data-id="${i.id}" data-n="99999" ${dis} aria-label="Buy all ${o.q} ${i.name}">All<br><small>${o.q}</small></button></div></div>`}
+ }
+ return h+'</div>';
+}
+const mkSel=(attr,label)=>`<select ${attr} aria-label="${label}"><option value="">+%</option>${MK.map(m=>`<option value="${m}">cost +${m}%</option>`).join('')}</select>`;
+function pShelves(){
+ const ns=nSlots(),lr=G.lastRep,open=G.phase!=='prep';
+ const outs=G.disp.filter(id=>stState(id)==='out'),lows=G.disp.filter(id=>stState(id)==='low'),neg=G.disp.filter(id=>(G.price[id]||0)<nowCost(IT[id]));
+ let cost=0,worth=0;for(const id of G.disp){const n=G.stock[id]||0;cost+=n*(G.avgc[id]||nowCost(IT[id]));worth+=n*(G.price[id]||0)}
+ const prof=worth-cost,pm=cost?prof/cost:0;
+ let h='';
+ if(G.disp.length){
+  const bits=[];
+  if(outs.length)bits.push(`<span class="pill out">${outs.length} SOLD OUT</span>`);
+  if(lows.length)bits.push(`<span class="pill low">${lows.length} LOW</span>`);
+  if(neg.length)bits.push(`<span class="pill low">${neg.length} BELOW COST</span>`);
+  if(!bits.length)bits.push('<span class="pill">All stocked, all above cost</span>');
+  h+=`<div class="alert ${outs.length?'bad':''}"><div class="al">${bits.join('')}${!open?`<button class="pri" data-act="fill" title="Buy each window item up to its target, from the cheapest supplier">Fill to targets</button>`:''}${outs.length+lows.length&&!open?`<button data-act="restockall">Market</button>`:''}${neg.length?`<button data-act="fixbelow">Price below-cost items at cost +30%</button>`:''}</div>
+  <div class="sum">On the shelves: cost <b>${fmtL(cost)}</b> · at your prices <b>${fmtL(worth)}</b> · profit if it all sells <b class="${marginCls(pm)}">${fmtL(prof)} (${prof>=0?'+':''}${Math.round(pm*100)}%)</b></div></div>`}
+ h+=`<div class="bar2"><span>Re-price everything to</span>${mkSel('data-repall','Re-price everything to cost plus a markup')}<span>Sort</span><span class="seg" role="group" aria-label="Sort the window list">${[['prob','Problems'],['profit','Profit/wk'],['margin','Margin'],['az','A–Z']].map(([k,l])=>`<button data-act="wsort" data-k="${k}" aria-pressed="${wsort===k}">${l}</button>`).join('')}</span></div>`;
+ if(open&&G.day){const d=G.day;h+=`<div class="bar2"><span>Today: <b data-live="served">${d.served}</b> served · <b data-live="empty">${d.empty}</b> left empty-handed · <b data-live="tak">${fmtL(d.takings)}</b></span></div>`}
+ h+='<div class="list">';
+ if(!G.disp.length)h+='<div class="row"><span></span><div class="warn">Your window is empty. Nobody will buy anything.</div></div>';
+ const mg=id=>(G.price[id]||0)/nowCost(IT[id])-1,rank=id=>stState(id)==='out'?0:(G.price[id]||0)<nowCost(IT[id])?1:stState(id)==='low'?2:3;
+ const order=[...G.disp].sort(wsort==='prob'?(a,b)=>rank(a)-rank(b):wsort==='profit'?(a,b)=>profWk(b)-profWk(a):wsort==='margin'?(a,b)=>mg(b)-mg(a):(a,b)=>IT[a].name.localeCompare(IT[b].name));
+ for(const id of order){const i=IT[id],nc=nowCost(i),p=G.price[id]||0,st=G.stock[id]||0,s2=stState(id),rp=rivalP(id),street=rp||i.ref*G.rate,gain=p-nc,m=nc?p/nc-1:0,ac=G.avgc[id]||nc,vs=street?p/street-1:0;
+  const mc=m<0?'var(--bad)':m<.25?'var(--warn)':'var(--ok)',scale=Math.max(1.0,m,street/nc-1)*1.1||1,wid=Math.max(0,Math.min(100,m/scale*100)),tick=Math.max(0,Math.min(99,(street/nc-1)/scale*100));
+  const turned=G.day&&G.day.out[id]?G.day.out[id]:0,when=G.day&&G.day.outAt&&G.day.outAt[id]!=null?clockStr(G.day.outAt[id]):'';
+  h+=`<div class="wr ${s2==='ok'?(m<0?'neg':''):s2}">${icoSVG(i)}
+  <div class="l1"><span class="nm">${esc(i.name)}</span><span class="pill ${s2==='ok'?'':s2}" data-live="st:${id}">${stTxt(id)}</span></div>
+  <button class="rm" data-act="hide" data-id="${id}" aria-label="Take ${esc(i.name)} out of the window" title="Take out of the window">×</button>
+  <div class="l2"><span class="cst" title="Replacement cost today. You paid ${fmtP(ac)} on average.">cost ${fmtP(nc).replace(' lei','')} →</span><input type="number" min="0.01" step="0.01" inputmode="decimal" value="${p}" data-price="${id}" aria-label="Price of ${esc(i.name)} in lei">${mkSel(`data-mkid="${id}"`,`Set ${esc(i.name)} price to cost plus`)}
+   <span class="gain ${marginCls(m)}">${gain>=0?'+':'−'}${fmtP(Math.abs(gain)).replace(' lei','')} lei/pc<small>${m>=0?'+':''}${Math.round(m*100)}% margin</small></span></div>
+  <div class="l3"><span class="mbar" role="img" aria-label="${Math.round(m*100)}% margin; the white mark is ${rp?'Marian’s price':'the street price'}"><i style="width:${wid}%;background:${mc}"></i><u style="left:${tick}%"></u></span>${rp?`<span class="rv" title="Marian’s kiosk sells this for ${fmtP(rp)}. Some customers walk over if you are more than about 10% dearer.">Marian ${fmtP(rp).replace(' lei','')}${vs>.1?' · <b class="warn">you +'+Math.round(vs*100)+'%</b>':vs<-.05?' · cheaper':''}</span>`:`<span title="Customers compare you with the street price">${vs>.12?'<b class="warn">'+Math.round(vs*100)+'% above street</b>':vs<-.1?Math.round(-vs*100)+'% under street':'near street ('+fmtP(street).replace(' lei','')+')'}</span>`}${!open?`<label class="tgt" style="margin-left:auto" title="Fill to targets buys up to this many. Empty = suggested from your sales.">keep <input type="number" min="0" step="5" inputmode="numeric" data-par="${id}" value="${G.par[id]!=null?G.par[id]:''}" placeholder="${sugPar(id)||'–'}" aria-label="Target stock for ${esc(i.name)}"></label>`:''}${s2==='out'&&turned?`<b class="bad">${turned} turned away${when?' since '+when:''}</b>`:''}</div></div>`}
+ h+=`</div><h3>In storage <span class="sub">${G.disp.length} of ${ns} window slots used</span></h3>`;
+ const stored=ITEMS.filter(i=>(G.stock[i.id]||0)>0&&!G.disp.includes(i.id));
+ h+=stored.length?'<div class="list">'+stored.map(i=>`<div class="row">${icoSVG(i)}<div><div class="nm">${esc(i.name)}</div><div class="meta">${G.stock[i.id]} in storage${canShow(i)?'':' <span class="warn">· needs a butic</span>'}</div></div><div class="ctl"><button data-act="show" data-id="${i.id}" ${G.disp.length<ns&&canShow(i)?'':'disabled'}>Display</button></div></div>`).join('')+'</div>':'<p class="note">Nothing else in storage.</p>';
+ if(lr&&Object.keys(lr.asked).length){h+=`<h3>Last time, people asked for</h3><div class="tags">${Object.entries(lr.asked).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id,n])=>`<span class="tag">${IT[id].name} <b>×${n}</b></span>`).join('')}</div>`}
+ return h;
+}
+function pStaff(){
+ const ws=workerSpots();
+ return `<div class="bar2"><span>${G.workers.length} of ${maxStaff()} staff</span><button data-act="indexall">Match all wages to $</button></div>
+ <p class="note">Paid weekly in lei; staff think in dollars. One extra person covers absences.</p>`+
+ (G.workers.length?'':'<div class="card bad">Nobody is behind the counter. Hire someone before you open.</div>')+
+ G.workers.map(w=>{const real=w.wage/G.rate,mc=w.mood<30?'var(--bad)':w.mood<55?'var(--warn)':'var(--ok)',post=w.absent?'absent today':ws.includes(w)?'at the counter':'stocking shelves';
+ return `<div class="card"><div class="gh"><i class="sw" style="background:${w.look.body}"></i><b>${w.name}</b><span class="st ${w.absent?'bad':''}">${post}</span></div><div>${trChips(w)}</div>
+ <div class="gr" style="margin-top:6px"><span>Mood <b style="color:${mc}">${Math.round(w.mood)}</b>${w.unpaid?' <span class="bad">unpaid!</span>':''}</span><span>Wage <b>${fmtL(w.wage)}</b>/week</span><span class="${real<w.exp*.9?'bad':''}">≈ $${real.toFixed(1)}, wants $${w.exp.toFixed(1)}</span></div>
+ <span class="bar"><span style="width:${w.mood}%;background:${mc}"></span></span>
+ <div class="btns"><button data-act="wage" data-w="${w.id}" data-f="0.9">−10%</button><button data-act="wage" data-w="${w.id}" data-f="1.1">+10%</button><button data-act="index" data-w="${w.id}">Match $</button><button data-act="fire" data-w="${w.id}">Fire</button></div></div>`}).join('')+
+ `<h3 style="margin-top:14px">Looking for work <span class="sub">new faces each month</span></h3>`+
+ G.cands.map(w=>`<div class="card"><div class="gh"><b>${w.name}</b><span class="st">asks ${fmtL(Math.round(w.exp*G.rate/5)*5)}/week</span></div><div>${trChips(w,true)||'<span class="chipt">No notable traits</span>'}</div>
+ <div class="btns"><button data-act="hire" data-w="${w.id}" ${G.workers.length>=maxStaff()?'disabled':''}>Hire</button></div></div>`).join('');
+}
+function chart(){
+ const h=G.hist.concat([{w:G.week,nw:netWorth()}]);if(h.length<2)return '<p class="note" style="margin:0">The chart starts after your first month.</p>';
+ const xs=h.map(p=>p.w),ys=h.map(p=>p.nw),x0=Math.min(...xs),x1=Math.max(...xs,x0+1),y1=Math.max(10000,...ys)*1.05,y0=Math.min(0,...ys);
+ const X=x=>(x-x0)/(x1-x0)*300,Y=y=>100-(y-y0)/(y1-y0)*92-4;
+ return `<svg class="chart" viewBox="0 0 300 100" preserveAspectRatio="none"><line x1="0" x2="300" y1="${Y(10000)}" y2="${Y(10000)}" stroke="#d0623b" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="#8fbf6a" stroke-width="2" vector-effect="non-scaling-stroke" points="${h.map(p=>X(p.w).toFixed(1)+','+Y(p.nw).toFixed(1)).join(' ')}"/></svg>
+ <div class="gr" style="justify-content:space-between"><span>Net worth in dollars</span><span style="color:#e08a6a">dashed line: $10,000 goal</span></div>`;
+}
+function pMoney(){
+ const buy=G.rate*(1+fxS()),sel=G.rate*(1-fxS()),wages=G.workers.reduce((s,w)=>s+w.wage,0),cap=Math.max(1000,Math.round(150*G.rate/1000)*1000),r=G.racket;
+ return ` <div class="card"><div class="stat"><span>Cash in lei</span><span data-live="lei" class="${G.lei<0?'bad':''}">${fmtL(G.lei)}</span><span>…worth today</span><span>${fmtU(G.lei/G.rate)}</span><span>Dollars</span><span data-live="usd">${fmtU(G.usd)}</span><span>Wages each week</span><span>${fmtL(wages)}</span>${G.vat?`<span>VAT owed this month</span><span>${fmtL(G.vatOwed)}</span>`:''}<span>Net worth</span><span>${fmtU(netWorth())}</span></div></div>
+ <div class="card">${chart()}</div>
+ <h3>Money changer</h3><p class="note">Sells you dollars at ${fmtL(buy)}, buys them at ${fmtL(sel)}. You need dollars for the importer and for Istanbul. Lei lost ${Math.round(Math.max(0,G.lastInf)*100)}% of their value this past month.</p>
+ <div class="card"><div class="btns"><button data-act="buyusd" data-n="10">Buy $10</button><button data-act="buyusd" data-n="100">Buy $100</button><button data-act="sellusd" data-n="10">Sell $10</button><button data-act="sellusd" data-n="100">Sell $100</button></div>
+ <div class="btns"><button data-act="savelei">Change spare lei to $ (keeps two weeks of wages)</button></div></div>
+ <h3>Protection</h3><div class="card">${!r.met?'<p class="note" style="margin:0">Nobody has come asking. Yet.</p>':r.gone?'<p class="note" style="margin:0">The racketeers leave you alone.</p>':`<div class="gr"><span>${r.pay?`Paying <b>$${r.fee}</b> a week`:'<span class="bad">Refusing to pay</span>'}</span></div><div class="btns"><button data-act="racket">${r.pay?'Stop paying':'Start paying'}</button></div>`}
+ ${G.envelopes?`<p class="note" style="margin:8px 0 0">Envelopes handed to inspectors: ${G.envelopes}. Every one raises the chance of a prosecutor’s visit.</p>`:''}</div>
+ <h3>Caritas</h3><div class="card">${G.car.dead?'<p class="note" style="margin:0">Caritas has collapsed.</p>':!G.car.open?'<p class="note" style="margin:0">Nothing here yet. Rumour says a man in Cluj is starting something.</p>':G.car.dep?`<div class="gr"><span>Deposited <b>${fmtL(G.car.dep.amt)}</b></span><span>Promised <b>${fmtL(G.car.dep.amt*8)}</b></span><span>around ${fmtW(G.car.dep.due)}</span></div>`:
+ `<p class="note">Deposit lei, get 8× back in three to four months. One deposit at a time, max ${fmtL(cap)}. It always pays… until it doesn’t.</p><div class="btns">${[cap/4,cap/2,cap].map(n=>`<button data-act="caritas" data-n="${Math.round(n)}">Deposit ${fmtL(n)}</button>`).join('')}</div>`}</div>`;
+}
+function spark(vals,label){const W=84,H=26,m=Math.max(1,...vals),bw=W/vals.length;
+ return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${vals.map((v,k)=>`<rect x="${(k*bw+1).toFixed(1)}" y="${(H-1-(v/m)*(H-3)).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${Math.max(1,(v/m)*(H-3)).toFixed(1)}" fill="${k===vals.length-1?'#e0a040':'#6f9fcf'}"/>`).join('')}</svg>`}
+function pSales(){
+ const H=G.sh.slice(-8);
+ if(!H.length)return '<p class="note">Sales history starts after your first day. Each bar is one week, newest on the right.</p>';
+ const ids=new Set();for(const h of H){Object.keys(h.u).forEach(x=>ids.add(x));Object.keys(h.a).forEach(x=>ids.add(x))}
+ const rows=[...ids].map(id=>{const units=H.map(h=>h.u[id]||0),prof=H.reduce((a,h)=>a+(h.p[id]||0),0),asked=H.reduce((a,h)=>a+(h.a[id]||0),0),out=H.reduce((a,h)=>a+(h.o[id]||0),0),wks=H.filter(h=>h.disp.includes(id)).length;
+  return{id,units,prof,asked,out,wks,pw:wks?prof/wks:0,inw:G.disp.includes(id)}});
+ const sold=rows.filter(r=>r.wks).sort((a,b)=>b.pw-a.pw),wanted=rows.filter(r=>!r.wks&&r.asked).sort((a,b)=>b.asked-a.asked);
+ const avg=sold.length?sold.reduce((a,r)=>a+r.pw,0)/sold.length:0;
+ let h=`<p class="note">Last ${H.length} week${H.length>1?'s':''}, units sold per week (newest bar in orange). Sorted by profit per week in the window.</p><div class="list">`;
+ h+=sold.map(r=>{const i=IT[r.id],weak=r.inw&&sold.length>=4&&r.pw<avg*.35;
+  return `<div class="row" title="${esc(i.name)}: ${r.units.join(', ')} units per week">${icoSVG(i)}<div><div class="nm">${esc(i.name)}${r.inw?'':' <span class="sub">· not displayed now</span>'}</div>
+  <div class="meta"><b class="${r.pw<0?'bad':''}">${fmtU(r.pw)}/wk</b> profit${r.out?` · <span class="warn">sold out ${r.out}×</span>`:''}${weak?' · <span class="warn">weak: swap it?</span>':''}</div></div>${spark(r.units,`${i.name}: units per week ${r.units.join(', ')}`)}</div>`}).join('');
+ h+='</div>';
+ if(wanted.length)h+=`<h3>Wanted, but never in your window</h3><div class="list">${wanted.slice(0,8).map(r=>{const i=IT[r.id];return `<div class="row">${icoSVG(i)}<div><div class="nm">${esc(i.name)}</div><div class="meta">asked for <b>${r.asked}×</b> · ${i.src==='import'?'Import ($)':i.src==='stat'?'ICS':'Piața Europa'}${canShow(i)?'':' · <span class="warn">needs a butic</span>'}</div></div><span></span></div>`}).join('')}</div>`;
+ return h;
+}
+function pBuild(){
+ const B=G.brand;
+ return `<div class="card"><h3 style="margin-top:0">Shop sign</h3><label class="fld">Name <input type="text" maxlength="18" value="${esc(B.name)}" data-brand aria-label="Shop name" placeholder="La Bloc 14"></label>
+ <div class="sws" role="radiogroup" aria-label="Sign colours">${SIGNS.map(([n,bg,fg],k)=>`<button data-act="signcol" data-k="${k}" role="radio" aria-checked="${B.col===k}" class="${B.col===k?'on':''}" title="${n}" style="background:${bg};color:${fg}">${B.col===k?'✓ ':''}${n}</button>`).join('')}</div></div>
+ <p class="note">Pay in dollars, or in lei at today’s rate.</p>`+
+ UPS.map(u=>{const done=G.ups[u.id]||(u.id==='shop'&&G.tier>=1)||(u.id==='big'&&G.tier>=2),ok=u.ok();
+  return `<div class="card ${!done&&!ok?'lock':''}"><div class="gh"><b>${u.name}</b><span class="st">${done?'<span class="ok">built</span>':'$'+u.usd.toLocaleString('en-US')}</span></div><p class="note" style="margin:4px 0 0">${u.d}</p>
+  ${!done&&ok?`<div class="btns"><button data-act="up" data-u="${u.id}" data-cur="usd" ${G.usd<u.usd?'disabled':''}>Pay $${u.usd.toLocaleString('en-US')}</button><button data-act="up" data-u="${u.id}" data-cur="lei" ${G.lei<u.usd*G.rate?'disabled':''}>Pay ${fmtL(u.usd*G.rate)}</button></div>`:''}
+  ${!done&&!ok&&(u.id==='big'||u.id==='storage')?'<p class="note" style="margin:6px 0 0">Needs a butic first.</p>':''}</div>`}).join('');
+}
+// ---------- debug cheats (backtick key or ?debug) ----------
+function pDebug(){
+ const B=(k,l,x='')=>`<button data-act="dbg" data-k="${k}" ${x}>${l}</button>`,sec=(t,b)=>`<h3>${t}</h3><div class="card"><div class="btns">${b}</div></div>`;
+ return `<p class="note">For testing. Using any cheat marks the save as a debug game. Toggle this panel with the <b>\`</b> key (left of 1).</p>`+
+ sec('Money',B('lei1','+10,000 lei')+B('lei2','+1,000,000 lei')+B('usd1','+$1,000')+B('usd2','+$10,000'))+
+ sec(`Shop <span class="sub">now: ${SP[G.tier].name}</span>`,[0,1,2].map(t=>B('tier'+t,SP[t].name,G.tier===t?'aria-pressed="true" class="pri"':'')).join('')+B('ups','Build every upgrade')+B('noups','Remove upgrades'))+
+ sec('Stock',B('fillwin','Window items to 100 each')+B('allstock','Every unlocked item ×60, fill the window')+B('rep','Reputation to max'))+
+ sec('Staff',B('hire','Hire up to the maximum')+B('mood','Everyone happy, wages matched'))+
+ sec(`Time <span class="sub">${fmtW(G.week)} · ${G.phase}</span>`,(G.phase==='open'?B('endday','Close the shop now'):B('skip','Skip this week'))+B('fast',speed===16?'16× speed (on)':'16× speed')+[1991,1992,1993,1994,1995,1996].map(y=>B('y'+y,'Jump to Jan '+y,G.phase!=='prep'?'disabled':'')).join(''))+
+ sec('Events',B('ev_insp','Financial Guard')+B('ev_rack','Racketeers')+B('ev_vand','Vandals')+B('ev_inv','Prosecutor')+B('ev_short','Shortage')+B('ev_rival',G.rival?'Marian already open':'Open Marian’s kiosk',G.rival?'disabled':'')+B('ev_car','Caritas collapse',G.car.open&&!G.car.dead?'':'disabled')+B('ev_flav','Random street event')+B('ev_coup','Coupon offer'));
+}
+function dbg(k){
+ G.dev=true;const H={
+  lei1:()=>G.lei+=1e4,lei2:()=>G.lei+=1e6,usd1:()=>G.usd+=1e3,usd2:()=>G.usd+=1e4,
+  ups:()=>{for(const u of UPS)if(u.id!=='shop'&&u.id!=='big')G.ups[u.id]=1},noups:()=>{G.ups={}},
+  fillwin:()=>{for(const id of G.disp){if((G.stock[id]||0)<100){G.avgc[id]=G.avgc[id]||nowCost(IT[id]);G.stock[id]=100}if(!G.price[id])G.price[id]=roundP(nowCost(IT[id])*1.7)}},
+  allstock:()=>{for(const i of ITEMS)if(unlocked(i)&&canShow(i)){G.stock[i.id]=(G.stock[i.id]||0)+60;G.avgc[i.id]=G.avgc[i.id]||nowCost(i);G.price[i.id]=G.price[i.id]||roundP(nowCost(i)*1.7);if(!G.disp.includes(i.id)&&G.disp.length<nSlots())G.disp.push(i.id)}},
+  rep:()=>G.rep=1.25,
+  hire:()=>{while(G.workers.length<maxStaff()){const w=mkWorker();w.x=SP[G.tier].idle.x;w.y=SP[G.tier].idle.y;G.workers.push(w)}},
+  mood:()=>{for(const w of G.workers){w.mood=100;w.low=0;w.unpaid=false;w.wage=Math.round(w.exp*G.rate*1.05/5)*5}},
+  endday:()=>{for(const c of cust)if(c.st!=='out'){c.st='out';c.path=[{x:c.side?MW+.6:-.6,y:c.sy}]}Q=[[],[],[]];BUSY=[null,null,null];G.t=1;closeShop()},skip:()=>{nextWeek()},fast:()=>setSpeed(speed===16?1:16),
+  ev_insp:()=>inspection(),ev_rack:()=>{G.racket.met=false;G.racket.gone=false;racketMeet()},ev_vand:()=>vandal(),ev_inv:()=>investigation(),ev_short:()=>shortage(dOf(G.week)),
+  ev_rival:()=>{const w=G.week;G.week=Math.max(G.week,Math.ceil(RIVAL_W));rivalWeek();G.week=w},ev_car:()=>caritasCollapse(false),ev_flav:()=>{G.flav={};const ks=Object.keys(FLAV).sort(()=>rnd()-.5);for(const kk of ks)if(FLAV[kk]()!==false)return},ev_coup:()=>couponOffer()};
+ if(/^tier\d$/.test(k)){const t=+k[4];setTier(t);G.disp=G.disp.slice(0,nSlots())}
+ else if(/^y\d{4}$/.test(k)){const to=Math.ceil(wOfDate(+k.slice(1),0,1));if(to<=G.week)return toast('That date has passed');if(G.endAt<to+1)G.endAt=wOfDate(1997,0,1);
+  for(const s of SCHED)if(s[0]>=G.week&&s[0]<to-1&&s[3])s[3]();
+  G.week=to-1;G.rh=[baseRate(monthF(G.week))];G.rate=G.rh[0];nextWeek();
+  for(const id in G.stock){const c=nowCost(IT[id]);G.avgc[id]=c;if((G.price[id]||0)<c*1.2)G.price[id]=roundP(c*1.7)}for(const w of G.workers)w.wage=Math.round(w.exp*G.rate*1.05/5)*5;toast('Jumped: prices and wages updated to today’s money')}
+ else if(H[k])H[k]();
+ log('Debug: '+k,'');tab='debug';drawer=true;setTabs();renderPanel();hud();prepUI();
+}
+let dbgOn=/[?&]debug\b/.test(location.search);
+function dbgToggle(){dbgOn=true;if(!$('tabs').querySelector('[data-t=debug]')){const b=document.createElement('button');b.dataset.t='debug';b.setAttribute('aria-controls','drawer');b.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 3v3M5 7l2 2M19 7l-2 2M8 11h8v6a4 4 0 0 1-8 0zM4 14h4M16 14h4"/></svg>Debug';$('tabs').appendChild(b)}if(drawer&&tab==='debug')closeDrawer();else openDrawer('debug')}
+function renderPanel(){if(!G||!drawer)return;setTabs();const p=$('panel'),y=p.scrollTop;p.innerHTML={market:pMarket,shelves:pShelves,sales:pSales,staff:pStaff,money:pMoney,build:pBuild,debug:pDebug}[tab]();p.scrollTop=y}
+function live(){
+ if(!G)return;
+ if(tab==='shelves'&&drawer&&G.phase==='open'){const sig=G.disp.map(stState).join();if(sig!==live.sig){live.sig=sig;if(!document.activeElement||!document.activeElement.closest||!document.activeElement.closest('#panel input,#panel select'))renderPanel()}}
+ for(const el of $('panel').querySelectorAll('[data-live]')){const k=el.dataset.live;
+  if(k==='lei')el.textContent=fmtL(G.lei);else if(k==='usd')el.textContent=fmtU(G.usd);else if(k==='store')el.textContent=stockUsed()+' / '+storeCap();
+  else if(k==='storebar')el.style.width=Math.min(100,stockUsed()/storeCap()*100)+'%';
+  else if(k.startsWith('st:')){const id=k.slice(3),st=stState(id);el.textContent=stTxt(id);el.className='pill '+(st==='ok'?'':st)}
+  else if(G.day&&k==='served')el.textContent=G.day.served;else if(G.day&&k==='empty')el.textContent=G.day.empty;else if(G.day&&k==='tak')el.textContent=fmtL(G.day.takings)}
+}
+function renderLog(){$('log').innerHTML=G.log.slice(0,6).map(l=>`<li><time>${fmtW(l.w)}</time><span class="${l.k}">${l.txt}</span></li>`).join('')}
+const clockStr=t=>{const m=Math.round(8*60+clamp(t,0,1)*720);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+function hud(){
+ if(!G)return;
+ $('date').innerHTML=`Week of ${fmtW(G.week)}<small>${G.phase==='prep'?'morning prep':G.phase==='open'?'open · '+clockStr(G.t):'closing time'}</small>`;
+ $('bsub').textContent=`${G.brand.name} · ${SP[G.tier].name}`;
+ const nw=netWorth();
+ $('chips').innerHTML=`<div class="chip ${G.lei<0?'bad':''}"><small>Lei</small>${fmtL(G.lei)}</div><div class="chip"><small>Dollars</small>${fmtU(G.usd)}</div><div class="chip"><small>Rate</small>${Math.round(G.rate)} lei/$</div><div class="chip"><small>Inflation</small><span class="${G.lastInf>.06?'bad':''}">${Math.round(G.lastInf*100)}%/mo</span></div><div class="chip"><small>Net worth</small><span class="${nw>=10000?'ok':''}">${fmtU(nw)}</span></div>`;
+ const bw=G.disp.filter(id=>!(G.stock[id]>0)||(G.price[id]||0)<nowCost(IT[id])).length+(G.disp.length?0:1),bs=G.workers.filter(w=>w.unpaid||w.wage/G.rate<w.exp*.85).length+(G.workers.length?0:1);
+ for(const[el,n,t]of[[$('bwin'),bw,'window problems'],[$('bstaff'),bs,'staff problems']]){el.hidden=!n;el.textContent=n;el.setAttribute('aria-label',n+' '+t)}
+ const c=$('clock');c.hidden=G.phase!=='open';if(!c.hidden){const no=G.disp.filter(id=>!(G.stock[id]>0)).length;c.innerHTML=`${clockStr(G.t)}<small>${G.day.served} served · ${fmtL(G.day.takings)}</small>${no?`<span class="oc">✕ ${no} sold out</span>`:''}`}
+}
+function prepUI(){
+ if(!G)return;const p=$('prep');p.hidden=G.phase!=='prep';if(p.hidden)return;
+ const cl=isClosedWeek(),warn=[],info=[];
+ const empty=G.disp.filter(id=>!(G.stock[id]>0)),below=G.disp.filter(id=>(G.price[id]||0)<nowCost(IT[id]));
+ if(!G.disp.length)warn.push('Your window is empty');
+ if(empty.length)warn.push(`Sold out in the window: ${empty.map(id=>IT[id].name).join(', ')}<button data-pact="restockall">Restock</button>`);
+ if(below.length)warn.push(`Priced below today’s cost: ${below.map(id=>IT[id].name).join(', ')}`);
+ if(!G.workers.length)warn.push('Nobody to work the counter');
+ const lw=G.workers.filter(w=>w.wage/G.rate<w.exp*.85);if(lw.length)warn.push(`${lw.length} employee${lw.length>1?'s are':' is'} underpaid in real terms`);
+ info.push(`Window: ${G.disp.length}/${nSlots()} slots · storage ${stockUsed()}/${storeCap()}`);
+ $('prept').textContent=cl?`Closed this week: ${cl[1]}`:G.trip?'You’re in Istanbul this week':'Morning, 07:30. Get ready to open';
+ $('prepl').innerHTML=[...warn.map(x=>`<li class="w">${x}</li>`),...info.map(x=>`<li>${x}</li>`)].join('');
+ $('openBtn').textContent=cl||G.trip?'Skip to the end of the week':'Open the shop';
+}
+
+// ---------- drawing ----------
+const P=v=>v*TS;
+function rr(x,y,w,h,f,s,lw=2){cx.fillStyle=f;cx.fillRect(P(x),P(y),P(w),P(h));if(s){cx.strokeStyle=s;cx.lineWidth=lw;cx.strokeRect(P(x)+lw/2,P(y)+lw/2,P(w)-lw,P(h)-lw)}}
+function circ(x,y,r,f,s,lw=2){cx.beginPath();cx.arc(x,y,r,0,7);cx.fillStyle=f;cx.fill();if(s){cx.strokeStyle=s;cx.lineWidth=lw;cx.stroke()}}
+function ell(x,y,rx,ry,f,s,lw=2){cx.beginPath();cx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,7);cx.fillStyle=f;cx.fill();if(s){cx.strokeStyle=s;cx.lineWidth=lw;cx.stroke()}}
+function line(a,b,c,d,col,lw){cx.beginPath();cx.moveTo(a,b);cx.lineTo(c,d);cx.strokeStyle=col;cx.lineWidth=lw;cx.stroke()}
+function txt(t,x,y,font,col,al='center'){cx.font=font;cx.fillStyle=col;cx.textAlign=al;cx.fillText(t,x,y);cx.textAlign='left'}
+let seed=11;const srnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const SPECK=Array.from({length:900},()=>({x:srnd()*MW,y:4.3+srnd()*7.6,s:srnd()}));
+const WINS=Array.from({length:120},()=>srnd());
+const dpr=Math.min(2,window.devicePixelRatio||1);
+let bgC={};
+function swap(k,f){const o=cx;cx=k;try{f()}finally{cx=o}}
+function bg(winter){
+ if(bgC[winter])return bgC[winter];
+ const c=document.createElement('canvas');c.width=MW*TS*dpr;c.height=MH*TS*dpr;const k=c.getContext('2d');k.setTransform(dpr,0,0,dpr,0,0);
+ swap(k,()=>{
+  // lot
+  rr(0,0,MW,MH,winter?'#d6d9d3':'#6a7745');
+  for(const p of SPECK){cx.fillStyle=winter?(p.s<.5?'#c2c6bf':'#eef0ec'):(p.s<.3?'#5c6838':p.s<.6?'#7a8850':p.s<.8?'#857a5a':'#8a9a58');cx.fillRect(P(p.x),P(p.y),2+p.s*4,2)}
+  for(const[x,y,rx,ry]of[[3.2,9.6,2.2,1],[25.5,11,2,.8],[9,11.6,2.5,.5]])ell(P(x),P(y),P(rx),P(ry),winter?'#bcc0b8':'#7a6a4c');
+  ell(P(26),P(11.3),P(.7),P(.3),'#5a6a78');
+  // bloc facade
+  rr(0,0,MW,4.25,'#b3ada2');rr(0,0,MW,.28,'#77726a');
+  for(let i=0;i<MW;i+=.9)line(P(i),0,P(i),-6,'#333',1.5);
+  for(let x=1.3;x<MW;x+=4.3){line(P(x),P(.28),P(x),-2,'#555',1.5);line(P(x-.4),-1,P(x+.4),-1,'#555',1.5)}
+  for(let f=0;f<3;f++){
+   const y0=.48+f*1.25;rr(0,y0+1.02,MW,.06,'#958f84');
+   for(let col=0;col<15;col++){
+    const x0=.3+col*2,v=WINS[(f*15+col)%120];
+    line(P(col*2),P(.28),P(col*2),P(3.9),'#9d978c',1.5);
+    if(col===6||col===21)continue;
+    rr(x0+.25,y0,1.25,.72,'#e4e0d6');rr(x0+.33,y0+.06,1.09,.6,v<.2?'#e0b860':v<.45?'#3a4656':v<.65?'#d98a3a':v<.85?'#e8e4d8':'#5a6a7a');
+    line(P(x0+.875),P(y0+.06),P(x0+.875),P(y0+.66),'#e4e0d6',2);
+    if(v>.55&&v<.62)rr(x0+.5,y0+.72,.15,.5,'rgba(120,80,50,.35)');
+    if(col%3===1){
+     const ec=WINS[(f*15+col+40)%120];
+     if(ec<.45){rr(x0+.05,y0+.38,1.65,.56,ec<.15?'#6f8a5a':ec<.3?'#5a7a9a':'#8a6a48','#3a3a3a',1.5);for(let k=0;k<3;k++)rr(x0+.15+k*.52,y0+.45,.42,.25,'#3a4656')}
+     else{rr(x0,y0+.82,1.75,.14,'#8d887e','#555',1);line(P(x0+.1),P(y0+.84),P(x0+1.65),P(y0+.84),'#444',1);
+      if(ec<.8)for(let k=0;k<4;k++)rr(x0+.15+k*.38,y0+.86,.28,.22+(k%2)*.1,['#d84a3a','#e8e4d8','#4a7ac0','#e0c040','#6aa05a'][(k+f+col)%5]);}
+    }
+   }
+  }
+  // flag with the hole, on a balcony
+  {const x=14.35,y=1.75+.48;rr(x,y,.32,.62,'#2b4fa0');rr(x+.32,y,.32,.62,'#f2c82a');rr(x+.64,y,.32,.62,'#c8202a');circ(P(x+.48),P(y+.31),P(.12),'#b3ada2');cx.strokeStyle='#333';cx.lineWidth=1;cx.strokeRect(P(x),P(y),P(.96),P(.62))}
+  // satellite dish
+  circ(P(22.6),P(.95),P(.28),'#d8d8d0','#555',1.5);line(P(22.6),P(.95),P(22.85),P(1.2),'#555',2);
+  // entrances
+  for(const[x,lab]of[[12.3,'SC. A'],[26,'SC. B']]){rr(x-.5,3.55,1,.7,'#6a4a2e','#2a1a0a',1.5);rr(x-1,3.38,2,.22,'#8d887e','#444',1.5);rr(x+.6,3.62,.75,.3,'#2d4a6e');txt(lab,P(x+.975),P(3.86),'700 9px "Barlow Condensed",sans-serif','#f0ede4')}
+  rr(0,3.95,MW,.3,'#8f8a80');
+  txt('BLOC 14',P(3),P(3.85),'700 13px "Barlow Condensed",sans-serif','#4a463f','left');
+  // rusty garages
+  for(let g=0;g<3;g++){const x=.25+g*1.4,cc=['#8a5a3a','#5a6a4a','#7a6a5a'][g];rr(x,4.75,1.3,2.9,cc,'#2a2420',2);for(let k=1;k<6;k++)line(P(x+k*.22),P(4.8),P(x+k*.22),P(7.6),'rgba(0,0,0,.25)',1);rr(x+.05,7.35,1.2,.25,'#3a3430');ell(P(x+.65),P(5.6),P(.3),P(.15),'rgba(140,70,30,.5)')}
+  txt('PARCARE INTERZISĂ',P(2.2),P(8.1),'600 9px "Barlow Condensed",sans-serif','#e8e0d0');
+  // carpet beater
+  circ(P(26.5),P(6.1),4,'#555','#222');circ(P(29.3),P(6.1),4,'#555','#222');line(P(26.5),P(6.1),P(29.3),P(6.1),'#444',3);
+  rr(26.9,5.15,2,1.25,'#a83228','#3a100c',2);rr(27.08,5.33,1.64,.89,'#c8a050');rr(27.25,5.5,1.3,.55,'#7a2a6a');for(let k=0;k<4;k++)circ(P(27.45+k*.3),P(5.77),3,'#e8c060');
+  // garbage container (ghenă)
+  rr(26.6,8.7,1.8,1.1,'#4a6a3a','#1a2a14',2);line(P(27.5),P(8.75),P(27.5),P(9.75),'#2a3a20',2);
+  for(const[x,y]of[[26.4,9.9],[28.6,9.2],[28.5,9.95],[26.9,10.05]])circ(P(x),P(y),6,'#222','#000',1);rr(28.2,10.2,.5,.35,'#b8955a','#5a4020',1);
+  // trees with whitewashed trunks
+  for(const[x,y,r]of[[2.3,10.3,1],[28.6,12.55,.75],[1.3,13.2,.7],[24.4,7,.85]]){ell(P(x+.3),P(y+.35),P(r),P(r*.65),'rgba(0,0,0,.25)');rr(x-.09,y+.1,.18,.55,'#f0eee6','#555',1);circ(P(x),P(y-.1),P(r),winter?'#76705f':'#4a6a32','#23311a',2.5);circ(P(x-.25*r),P(y-.35*r),P(r*.55),winter?'#eceeea':'#5e8340');if(winter)circ(P(x+.3*r),P(y),P(r*.3),'#e8eae6')}
+  // sidewalk
+  rr(0,12,MW,2,winter?'#b8b8b2':'#9e9c94');for(let i=0;i<MW;i++){line(P(i),P(12),P(i),P(14),'rgba(0,0,0,.15)',1)}line(0,P(13),P(MW),P(13),'rgba(0,0,0,.15)',1);
+  for(const[x,y]of[[5.3,12.4],[19.6,13.3],[9.2,13.6]]){line(P(x),P(y),P(x+.4),P(y+.2),'#6a6862',1.5);line(P(x+.4),P(y+.2),P(x+.55),P(y+.05),'#6a6862',1.5)}
+  circ(P(20.5),P(12.9),P(.3),'#6a6a66','#333',2);
+  rr(0,13.88,MW,.14,'#cfcdc5');
+  // road with tram tracks
+  rr(0,14,MW,4,winter?'#5a5d60':'#3d4043');
+  for(const[x,y,w,h]of[[3,14.3,1.6,.7],[17,15.2,2.2,.6],[24,14.2,1.2,.8]])rr(x,y,w,h,winter?'#54575a':'#35383b');
+  for(let i=0;i<MW;i+=2)rr(i+.3,15.2,1.1,.08,'#d8d2b8');
+  rr(0,16.4,MW,1.2,winter?'#6a6c6e':'#55585a');for(let i=0;i<MW;i+=.5)rr(i,16.5,.08,1,'rgba(0,0,0,.18)');
+  for(const y of[16.62,16.72,17.28,17.38])rr(0,y,MW,.04,'#b0b2b4');
+  ell(P(6.2),P(15.7),12,6,'#2b2d2f');ell(P(6.2),P(15.7),8,3.5,'#5a6a78');ell(P(21),P(14.5),9,5,'#2b2d2f');
+  // payphone + lamp posts
+  rr(25.1,12.15,.75,.55,'#2d5a9a','#112',2);txt('TELEFON',P(25.475),P(12.5),'700 7px "Barlow Condensed",sans-serif','#fff');
+  for(const x of[7.5,22.5]){circ(P(x),P(13.8),5,'#555','#111');line(P(x),P(13.8),P(x),P(14.4),'#555',3);ell(P(x),P(14.45),7,4,'#c8c8c0','#222',1.5)}
+  // bench
+  rr(19,12.15,1.6,.3,'#8a5a30','#3a2410',1.5);
+ });
+ return bgC[winter]=c;
+}
+function plate(cxT,cy,maxW,label,size){const[,bg,fg]=SIGNS[G.brand.col]||SIGNS[0];let fs=size;cx.font=`700 ${fs}px "Barlow Condensed",sans-serif`;while(cx.measureText(label).width>P(maxW)-12&&fs>8){fs--;cx.font=`700 ${fs}px "Barlow Condensed",sans-serif`}
+ const w=cx.measureText(label).width+14,h=fs+9;cx.fillStyle='rgba(0,0,0,.35)';cx.fillRect(P(cxT)-w/2+2,P(cy)-h/2+3,w,h);cx.fillStyle=bg;cx.strokeStyle='#161616';cx.lineWidth=1.5;cx.fillRect(P(cxT)-w/2,P(cy)-h/2,w,h);cx.strokeRect(P(cxT)-w/2,P(cy)-h/2,w,h);txt(label,P(cxT),P(cy)+fs*.36,cx.font,fg)}
+function shutter(x,y,w,h){rr(x,y,w,h,'#8a8c8e','#333',1.5);for(let k=.12;k<h;k+=.14)line(P(x),P(y+k),P(x+w),P(y+k),'#6a6c6e',1)}
+function slotIcons(){
+ const s=SP[G.tier];
+ s.slots.forEach(([x,y],k)=>{const id=G.disp[k];if(!id){circ(P(x),P(y),3,'rgba(0,0,0,.15)');return}const i=IT[id];if(G.stock[id]>0)drawIco(i,P(x),P(y),19);else{cx.globalAlpha=.3;drawIco(i,P(x),P(y),19);cx.globalAlpha=1;line(P(x)-11,P(y)-11,P(x)+11,P(y)+11,'#e3574b',3);line(P(x)-11,P(y)+11,P(x)+11,P(y)-11,'#e3574b',3)}});
+}
+function board(x,y,t1,t2){
+ cx.save();cx.translate(P(x),P(y));cx.rotate(-.06);cx.fillStyle='rgba(0,0,0,.3)';cx.fillRect(-P(.85)+3,-P(.32)+4,P(1.7),P(.7));
+ cx.fillStyle='#d9c69a';cx.strokeStyle='#6a5a3a';cx.lineWidth=1.5;cx.fillRect(-P(.85),-P(.32),P(1.7),P(.7));cx.strokeRect(-P(.85),-P(.32),P(1.7),P(.7));
+ cx.textAlign='center';cx.fillStyle='#1a1a1a';cx.font='11px "Permanent Marker",cursive';cx.fillText(t1,0,-1);if(t2){cx.fillStyle='#b02020';cx.fillText(t2,0,P(.3))}cx.restore();cx.textAlign='left';
+}
+const RK={x:.7,y:9.3,w:3.4,h:2.4};
+function drawRival(){
+ if(!G.rival)return;const r=RK,closed=G.phase!=='open';
+ rr(r.x+.15,r.y+.2,r.w,r.h,'rgba(0,0,0,.28)');rr(r.x,r.y,r.w,r.h,'#b0a27c');
+ const wc='#7a3a6a';rr(r.x,r.y,r.w,.28,wc);rr(r.x,r.y,.28,r.h,wc);rr(r.x+r.w-.28,r.y,.28,r.h,wc);
+ rr(r.x,r.y+r.h-.65,r.w,.65,'#9cc0d0');rr(r.x,r.y+r.h-.65,r.w,.07,wc);
+ const ids=Object.keys(G.rival.f).filter(id=>unlocked(IT[id])).slice(0,4);ids.forEach((id,k)=>drawIco(IT[id],P(r.x+.6+k*.73),P(r.y+r.h-.33),15));
+ cx.strokeStyle='#1d1c1b';cx.lineWidth=2;cx.strokeRect(P(r.x),P(r.y),P(r.w),P(r.h));
+ if(closed)shutter(r.x+.05,r.y+r.h-.68,r.w-.1,.65);
+ const lb='CHIOȘC MARIAN';cx.font='700 11px "Barlow Condensed",sans-serif';const w=cx.measureText(lb).width+12;cx.fillStyle='#f2e8d0';cx.fillRect(P(r.x+r.w/2)-w/2,P(r.y)-9,w,17);cx.strokeStyle='#161616';cx.lineWidth=1.5;cx.strokeRect(P(r.x+r.w/2)-w/2,P(r.y)-9,w,17);txt(lb,P(r.x+r.w/2),P(r.y)+4,cx.font,'#7a3a6a');
+}
+function drawBuilding(){
+ const t=G.tier,s=SP[t],r=s.rect,closed=G.phase!=='open';
+ rr(r.x+.18,r.y+.22,r.w,r.h,'rgba(0,0,0,.28)');
+ if(s.annex&&G.ups.storage){const a=s.annex;rr(a.x,a.y,a.w,a.h,'#8f8576');rr(a.x,a.y,a.w,a.h,'transparent','#4a4743',P(.28));for(let i=0;i<4;i++){rr(a.x+.45+(i%2)*1.15,a.y+.55+Math.floor(i/2)*1.45,.95,.95,'#a7804c','#4a3520',2);line(P(a.x+.45+(i%2)*1.15),P(a.y+.55+Math.floor(i/2)*1.45),P(a.x+1.4+(i%2)*1.15),P(a.y+1.5+Math.floor(i/2)*1.45),'#6a4a28',1.5)}}
+ if(t===0){
+  rr(r.x,r.y,r.w,r.h,'#b8a880');for(let y=r.y;y<r.y+r.h;y+=.5)line(P(r.x),P(y),P(r.x+r.w),P(y),'rgba(0,0,0,.08)',1);
+  const wc='#3f6f9c';rr(r.x,r.y,r.w,.3,wc);rr(r.x,r.y,.3,r.h,wc);rr(r.x+r.w-.3,r.y,.3,r.h,wc);
+  rr(r.x+.3,r.y+.3,r.w-.6,.6,'#6e5034','#3a2818',1.5);
+  rr(r.x,r.y+r.h-.75,r.w,.75,'#9cc0d0');rr(r.x,r.y+r.h-.75,r.w,.08,wc);rr(r.x+2.15,r.y+r.h-.55,.7,.55,'#7a5636','#3a2818',1.5);
+  cx.strokeStyle='#1d1c1b';cx.lineWidth=2;cx.strokeRect(P(r.x),P(r.y),P(r.w),P(r.h));
+  slotIcons();
+  for(let k=0;k<10;k++)rr(r.x+k*.5,r.y+r.h,.5,.16,k%2?'#f0ece0':'#c83a2a');
+  if(closed)shutter(r.x+.05,r.y+r.h-.78,r.w-.1,.75);
+  rr(r.x+r.w-1.25,r.y-.42,1.1,.4,'#d8c8a0','#5a4a2a',1.5);txt('ȚIGĂRI',P(r.x+r.w-.7),P(r.y-.12),'10px "Permanent Marker",cursive','#a02020');
+  plate(r.x+1.85,r.y-.24,3.3,G.brand.name.toUpperCase(),12);
+ }else{
+  const brick=t===1;
+  for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)rr(x,y,1,1,brick?((x+y)%2?'#c9bfa8':'#b9af98'):((x+y)%2?'#d6cfbd':'#8f877a'));
+  const wc=brick?'#8a4a38':'#c8bfa6',th=.32;
+  rr(r.x,r.y,r.w,th,wc);rr(r.x,r.y,th,r.h,wc);rr(r.x+r.w-th,r.y,th,r.h,wc);
+  const dx=s.door.x;rr(r.x,r.y+r.h-th,dx-.6-r.x,th,wc);rr(dx+.6,r.y+r.h-th,r.x+r.w-dx-.6,th,wc);
+  for(const[a,b]of[[r.x+1,dx-1],[dx+1,r.x+r.w-1]])rr(a,r.y+r.h-th+.06,b-a,.2,'#9cc0d0');
+  if(brick)for(let x=r.x;x<r.x+r.w;x+=.5)line(P(x),P(r.y),P(x),P(r.y+th),'rgba(0,0,0,.25)',1);
+  else rr(r.x,r.y+r.h-th,r.w,.08,'#3f6f9c');
+  cx.strokeStyle='#1d1c1b';cx.lineWidth=2;cx.strokeRect(P(r.x),P(r.y),P(r.w),P(r.h));
+  rr(r.x+th,r.y+th,r.w-2*th,.55,'#6e5034','#3a2818',1.5);
+  if(t===1){rr(9.3,9,.6,2.5,'#6e5034','#3a2818',1.5);rr(20.1,9,.6,2.5,'#6e5034','#3a2818',1.5)}
+  else{rr(5.3,8.3,.6,3.3,'#6e5034','#3a2818',1.5);rr(22.1,8.3,.6,3.3,'#6e5034','#3a2818',1.5);rr(10.1,10.6,2,.6,'#6e5034','#3a2818',1.5);rr(15.9,10.6,2,.6,'#6e5034','#3a2818',1.5)}
+  const cy=s.c[0].y-.8;rr(r.x+1.2,cy,r.w-2.4,.45,'#b8d4dc','#3a2818',2);rr(r.x+1.2,cy+.3,r.w-2.4,.15,'#7a5636');
+  const sx=s.w[0].x+.7;rr(sx,cy+.05,.4,.3,'#f0f0ea','#333',1);circ(P(sx+.2),P(cy+.12),3,'#c02020');
+  if(G.ups.register){const rx=s.w.at(-1).x-.9;rr(rx,cy+.02,.45,.35,'#5a5a5a','#111',1.5)}
+  slotIcons();
+  if(closed){shutter(r.x+1,r.y+r.h-th,dx-1.6-r.x,th);shutter(dx-.6,r.y+r.h-th,1.2,th);shutter(dx+.6,r.y+r.h-th,r.x+r.w-dx-1.6,th)}
+  plate(t===1?r.x+2.9:r.x+4.6,r.y+r.h,t===1?4.6:6.6,(t===1?'BUTIC ':'MAGAZIN ')+G.brand.name.toUpperCase(),t===1?13:15);
+ }
+ if(G.ups.stove){const p=t===0?{x:r.x+.65,y:r.y+1.4}:{x:r.x+r.w-1,y:r.y+r.h-1.1};circ(P(p.x),P(p.y),8,'#2d2d2d','#111');circ(P(p.x),P(p.y),3.5,'#e0743a')}
+ if(G.ups.fridge){const p=t===0?{x:r.x-1,y:r.y+1.4}:{x:r.x+.5,y:r.y+1.2};rr(p.x,p.y,.75,1,'#eceae4','#333',2);rr(p.x+.08,p.y+.35,.59,.2,'#c02020')}
+ if(G.ups.sign){const x=t===0?r.x+1.2:r.x+r.w-3.8,y0=t===0?r.y-.95:r.y-.45;rr(x,y0,2.7,.42,'#2a1a3a','#111',1.5);txt('NON STOP',P(x+1.35),P(y0+.31),'700 12px "Barlow Condensed",sans-serif',G.phase==='open'||closed?'#ff5a9a':'#ff5a9a')}
+ if(G.ups.guard){const x=(s.door?s.door.x+1.3:r.x+r.w+.5),y=t===0?11.3:12.3;ell(P(x),P(y)+3,8,4,'rgba(0,0,0,.25)');ell(P(x),P(y),7,4.5,'#7a5530','#1c1209');circ(P(x+6),P(y-2),3.6,'#7a5530','#1c1209',1.5)}
+ // sandwich board with today's pitch
+ const best=G.disp.filter(id=>G.stock[id]>0&&IT[id].sg);
+ const bx=t===0?11.6:s.door.x-1.8;
+ board(bx,13.35,best[0]?'AVEM '+IT[best[0]].sg+'!':'',best[1]?IT[best[1]].sg:'');
+}
+function pawn(x,y,L){
+ const s=L.small?.75:1,X=P(x),Y=P(y);
+ ell(X,Y+9*s,8*s,3*s,'rgba(0,0,0,.28)');
+ if(L.bag){cx.fillStyle=L.bag;cx.strokeStyle='#222';cx.lineWidth=1.2;cx.fillRect(X+5*s,Y,5*s,7*s);cx.strokeRect(X+5*s,Y,5*s,7*s)}
+ ell(X,Y+2*s,8*s,8.5*s,L.body,'#161616',2);
+ if(L.stripe){line(X-4*s,Y-3*s,X-4*s,Y+9*s,L.stripe,2);line(X+4*s,Y-3*s,X+4*s,Y+9*s,L.stripe,2)}
+ if(L.collar){cx.beginPath();cx.moveTo(X-4,Y-4);cx.lineTo(X,Y+1);cx.lineTo(X+4,Y-4);cx.strokeStyle='#f0f0f0';cx.lineWidth=2;cx.stroke()}
+ if(L.chain){cx.beginPath();cx.arc(X,Y-3,4,.2,Math.PI-.2);cx.strokeStyle='#e8c040';cx.lineWidth=1.5;cx.stroke()}
+ const hy=Y-7*s,hr=6.2*s;
+ if(L.hat==='batic'){circ(X,hy,hr+1,L.hatc,'#161616',2);circ(X,hy+1.5*s,3.8*s,L.skin);cx.beginPath();cx.moveTo(X-2,hy+hr);cx.lineTo(X+2,hy+hr);cx.lineTo(X,hy+hr+4);cx.fillStyle=L.hatc;cx.fill();return}
+ circ(X,hy,hr,L.skin,'#161616',2);
+ cx.beginPath();cx.arc(X,hy-1*s,hr,Math.PI*1.05,Math.PI*1.95);cx.lineTo(X,hy-1*s);cx.fillStyle=L.hair;cx.fill();
+ if(L.hat==='caciula'){ell(X,hy-4*s,7*s,4.5*s,L.hatc,'#161616',1.5);for(let k=-2;k<=2;k++)circ(X+k*2.8*s,hy-7*s,1.6*s,L.hatc)}
+ if(L.hat==='cap'){ell(X,hy-3.5*s,6*s,3.5*s,L.hatc,'#161616',1.5);ell(X,hy-.5*s,4*s,1.4*s,L.hatc)}
+ if(L.hat==='perm')for(let k=-2;k<=2;k++)circ(X+k*2.6*s,hy-4.5*s+Math.abs(k)*1.2,2.4*s,L.hair,'#161616',.8);
+ if(L.hat==='mullet'){cx.fillStyle=L.hair;cx.fillRect(X-4*s,hy-4*s,8*s,3*s)}
+ if(L.hat==='shades'){cx.fillStyle='#111';cx.fillRect(X-5*s,hy-1*s,10*s,2.6*s)}
+ if(L.must){cx.fillStyle='#2a1d15';cx.fillRect(X-3*s,hy+2.4*s,6*s,1.6*s)}
+}
+function bubble(x,y,draw){const X=P(x),Y=P(y)-24;cx.fillStyle='rgba(245,242,232,.96)';cx.strokeStyle='#222';cx.lineWidth=1.5;cx.beginPath();cx.roundRect(X-11,Y-11,22,19,4);cx.fill();cx.stroke();draw(X,Y-1.5)}
+function moneyTag(x,y,v){const X=P(x),Y=P(y)-24,t='+'+fmtK(v);cx.font='700 12px "Barlow Condensed",sans-serif';const w=cx.measureText(t).width+10;cx.fillStyle='#2e6b2e';cx.strokeStyle='#123';cx.lineWidth=1.2;cx.beginPath();cx.roundRect(X-w/2,Y-10,w,16,4);cx.fill();cx.stroke();txt(t,X,Y+2,'700 12px "Barlow Condensed",sans-serif','#f0f6e8')}
+function drawVeh(c){
+ cx.save();cx.translate(P(c.x),P(c.y));if(c.dir<0)cx.scale(-1,1);
+ if(c.k==='tram'){const L=P(5.2),W=P(.92);cx.fillStyle='rgba(0,0,0,.3)';cx.fillRect(-L/2+3,-W/2+4,L,W);
+  for(const o of[-1,1]){cx.fillStyle=c.col;cx.strokeStyle='#151515';cx.lineWidth=2;cx.beginPath();cx.roundRect(o<0?-L/2:4,-W/2,L/2-4,W,6);cx.fill();cx.stroke();cx.fillStyle='#b43a2e';cx.fillRect(o<0?-L/2+2:6,-W/2+2,L/2-8,4);cx.fillRect(o<0?-L/2+2:6,W/2-6,L/2-8,4)}
+  cx.fillStyle='#333';cx.fillRect(-4,-W/2+4,8,W-8);line(-P(.9),0,-P(.4),-6,'#222',1.5);line(-P(.4),-6,P(.1),0,'#222',1.5);cx.fillStyle='#2b3440';cx.fillRect(L/2-10,-W/2+5,5,W-10);cx.restore();return}
+ const L=P(c.k==='papuc'?1.85:1.75),W=P(.8);cx.fillStyle='rgba(0,0,0,.3)';cx.fillRect(-L/2+3,-W/2+4,L,W);
+ cx.fillStyle=c.col;cx.strokeStyle='#151515';cx.lineWidth=2;cx.beginPath();cx.roundRect(-L/2,-W/2,L,W,5);cx.fill();cx.stroke();
+ if(c.k==='papuc'){cx.fillStyle='#6a5a4a';cx.fillRect(-L/2+3,-W/2+3,L*.5,W-6);cx.fillStyle='#b8955a';cx.fillRect(-L/2+6,-W/2+5,L*.2,W*.4);cx.fillRect(-L/2+8+L*.2,-W/2+8,L*.18,W*.4);cx.fillStyle='#2b3440';cx.fillRect(L*.12,-W/2+3,L*.1,W-6)}
+ else{cx.fillStyle='rgba(255,255,255,.18)';cx.fillRect(-L*.22,-W/2+3,L*.36,W-6);cx.fillStyle='#2b3440';cx.fillRect(L*.14,-W/2+3,L*.09,W-6);cx.fillRect(-L*.3,-W/2+3,L*.08,W-6);
+  line(L*.23,-W/2+2,L*.23,W/2-2,'rgba(0,0,0,.35)',1);line(-L*.31,-W/2+2,-L*.31,W/2-2,'rgba(0,0,0,.35)',1);
+  if(c.rack){cx.strokeStyle='#333';cx.lineWidth=1.5;for(let k=0;k<3;k++){cx.beginPath();cx.moveTo(-L*.2+k*L*.15,-W/2+2);cx.lineTo(-L*.2+k*L*.15,W/2-2);cx.stroke()}cx.fillStyle=c.rack;cx.fillRect(-L*.17,-W/2+5,L*.3,W-10)}}
+ cx.fillStyle='#f3e6a8';cx.fillRect(L/2-4,-W/2+3,3,5);cx.fillRect(L/2-4,W/2-8,3,5);cx.fillStyle='#b02020';cx.fillRect(-L/2+1,-W/2+3,2,5);cx.fillRect(-L/2+1,W/2-8,2,5);cx.restore();
+}
+function drawDog(g){
+ const X=P(g.x),Y=P(g.y),f=g.f;ell(X,Y+5,9,3,'rgba(0,0,0,.25)');
+ line(X-7*f,Y,X-11*f,Y-4,'#3a2a1a',2);ell(X,Y,8,4.5,g.col,'#1c1209',1.5);circ(X+8*f,Y-3,4.2,g.col,'#1c1209',1.5);circ(X+7*f,Y-6.5,1.8,'#2a1a10');
+}
+function oldLady(){
+ const x=4.55,y=12.65;rr(x-.3,y+.05,.6,.35,'#7a5a3a','#2a1a0a',1.2);
+ ell(P(x+.7),P(y+.25),9,7,'#d8c8a0','#5a4a2a',1.5);for(let k=0;k<6;k++)circ(P(x+.6)+(k%3)*3-3,P(y+.2)+Math.floor(k/3)*3,1.2,'#2a2a2a');
+ for(let k=0;k<3;k++){cx.save();cx.translate(P(x+1.25+k*.25),P(y+.5));cx.rotate(.4);cx.fillStyle='#e8e4d8';cx.strokeStyle='#555';cx.lineWidth=1;cx.beginPath();cx.moveTo(-3,-4);cx.lineTo(3,-4);cx.lineTo(0,4);cx.closePath();cx.fill();cx.stroke();cx.restore()}
+ pawn(x,y,{body:'#4a4038',hat:'batic',hatc:'#3a3a3a',skin:'#e0b890',hair:'#999'});
+}
+function draw(){
+ if(!G)return;
+ const d=dOf(G.week),winter=[11,0,1].includes(d.m);
+ cx.drawImage(bg(winter),0,0,P(MW),P(MH));
+ for(const c of cars)if(c.y<16)drawVeh(c);
+ for(const c of cars)if(c.y>=16)drawVeh(c);
+ drawRival();drawBuilding();
+ const ws=workerSpots();
+ const ents=[{y:12.65,f:oldLady},...dogs.map(g=>({y:g.y,f:()=>drawDog(g)})),
+  ...cust.map(c=>({y:c.y,f:()=>{pawn(c.x,c.y,c.L);
+   if(c.bub&&c.bub.life>0){if(c.bub.s==='+')moneyTag(c.x,c.y,c.bub.v);else bubble(c.x,c.y,(X,Y)=>{const m={x:['×','#c62828'],'$':['$$','#d07a12'],'0':['∅','#666'],'?':['?','#2d4a6e']}[c.bub.s];txt(m[0],X,Y+5,'700 15px "Barlow Condensed",sans-serif',m[1])})}
+   else if(c.st==='q'&&!c.path.length)bubble(c.x,c.y,(X,Y)=>drawIco(IT[c.wish[0].id],X,Y,16))}})),
+  ...G.workers.filter(w=>!w.absent).map(w=>({y:w.y,f:()=>{pawn(w.x,w.y,w.look);const i=ws.indexOf(w);if(i>=0&&BUSY[i]){const p=1-BUSY[i].t/BUSY[i].T;rr(w.x-.4,w.y-.82,.8,.12,'#222');rr(w.x-.4,w.y-.82,.8*clamp(p,0,1),.12,'#8fbf6a')}}}))];
+ ents.sort((a,b)=>a.y-b.y).forEach(e=>e.f());
+ if(winter)for(let k=0;k<70;k++){const sx=(k*137.5+performance.now()*.01*(1+k%3))%P(MW),sy=(k*91.3+performance.now()*.03*(1+k%2))%P(MH);circ(sx,sy,1.4,'rgba(255,255,255,.7)')}
+ let dark=0;if(G.phase==='prep')dark=.3;else if(G.phase==='open')dark=G.t>.8?(G.t-.8)/.2*.38:G.t<.05?.15:0;else dark=.4;
+ if(dark>0){cx.fillStyle=`rgba(14,20,48,${dark})`;cx.fillRect(0,0,P(MW),P(MH));const r=SP[G.tier].rect;
+  const g=cx.createRadialGradient(P(r.x+r.w/2),P(r.y+r.h),10,P(r.x+r.w/2),P(r.y+r.h),P(5));g.addColorStop(0,`rgba(255,200,120,${dark*.7})`);g.addColorStop(1,'rgba(255,200,120,0)');cx.fillStyle=g;cx.fillRect(0,0,P(MW),P(MH));
+  for(const x of[7.5,22.5]){const g2=cx.createRadialGradient(P(x),P(14.4),4,P(x),P(14.4),P(2.4));g2.addColorStop(0,`rgba(255,220,150,${dark*.8})`);g2.addColorStop(1,'rgba(255,220,150,0)');cx.fillStyle=g2;cx.fillRect(0,0,P(MW),P(MH))}}
+}
+const CARC=['#e8e0c8','#d8c27a','#b5382c','#2f5f8a','#e07a2a','#6b8a5a','#8a8a86','#f0ece0'];
+let carT=1,tramT=6;
+function updWorld(dt){
+ carT-=dt;if(carT<=0){carT=R(1.5,4.5);const dir=rnd()<.5?1:-1,k=rnd()<.15?'papuc':'dacia';cars.push({k,x:dir>0?-1.5:MW+1.5,y:dir>0?14.7:15.75,dir,col:pick(CARC),v:R(3,4.5),rack:k==='dacia'&&rnd()<.25?pick(['#7a5a3a','#3a5a8a','#a04030']):null})}
+ tramT-=dt;if(tramT<=0){tramT=R(20,40);const dir=rnd()<.5?1:-1;cars.push({k:'tram',x:dir>0?-3:MW+3,y:17,dir,col:'#e9dcc0',v:2.2})}
+ for(let i=cars.length-1;i>=0;i--){const c=cars[i];c.x+=c.dir*c.v*dt;if(c.x<-4||c.x>MW+4)cars.splice(i,1)}
+ for(const g of dogs){if(g.wait>0){g.wait-=dt;continue}const dx=g.tx-g.x,dy=g.ty-g.y,ds=Math.hypot(dx,dy);if(ds<.1){g.wait=R(2,8);const z=pick([[0,4.6,8,12],[24.5,30,8,11.8],[0,30,12.2,13.8]]);g.tx=R(z[0],z[1]);g.ty=R(z[2],z[3]);continue}g.f=dx>0?1:-1;const st=Math.min(ds,1.1*dt);g.x+=dx/ds*st;g.y+=dy/ds*st}
+}
+
+// ---------- save / load ----------
+function save(){try{localStorage.setItem(SAVE,JSON.stringify(G))}catch(e){}}
+function load(){try{const s=localStorage.getItem(SAVE);return s?JSON.parse(s):null}catch(e){return null}}
+
+// ---------- wiring ----------
+cv.width=MW*TS*dpr;cv.height=MH*TS*dpr;
+for(let k=0;k<3;k++)dogs.push({x:R(1,29),y:R(12.3,13.7),tx:R(1,29),ty:R(12.3,13.7),wait:R(0,4),f:1,col:pick(['#b08a5a','#8a6a40','#d8c8a8','#5a4a3a'])});
+document.fonts&&document.fonts.ready.then(()=>{bgC={}});
+const TITLES={market:'Market',shelves:'Your window',sales:'Sales history',staff:'Staff',money:'Money',build:'Build',debug:'Debug cheats'};
+function setTabs(){for(const x of $('tabs').children){const on=drawer&&x.dataset.t===tab;x.classList.toggle('on',on);x.setAttribute('aria-expanded',on)}$('drawer').hidden=!drawer;$('mapbox').classList.toggle('dopen',drawer);$('dtitle').textContent=TITLES[tab];$('dsub').textContent=tab==='shelves'&&G?`${G.disp.length}/${nSlots()} slots`:tab==='market'&&G?`week of ${fmtW(G.week)}`:''}
+function openDrawer(t){tab=t;drawer=true;setTabs();$('panel').scrollTop=0;renderPanel()}
+function closeDrawer(){drawer=false;setTabs()}
+$('dclose').onclick=closeDrawer;
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(drawer&&tab===b.dataset.t)closeDrawer();else openDrawer(b.dataset.t)};
+$('panel').addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled)act(b.dataset.act,b)});
+$('panel').addEventListener('change',e=>{const t=e.target;
+ if(t.matches('input[data-price]')){const v=parseFloat(String(t.value).replace(',','.'));if(!(v>0)){t.value=G.price[t.dataset.price];return toast('Enter a price above 0')}G.price[t.dataset.price]=Math.round(v*100)/100}
+ else if(t.matches('input[data-par]')){const v=t.value.trim();if(v==='')delete G.par[t.dataset.par];else{const n=Math.max(0,Math.round(+v));if(!isFinite(n))return;G.par[t.dataset.par]=n}}
+ else if(t.matches('select[data-mkid]')&&t.value){G.price[t.dataset.mkid]=roundP(nowCost(IT[t.dataset.mkid])*(1+t.value/100))}
+ else if(t.matches('select[data-repall]')&&t.value){for(const id of G.disp)G.price[id]=roundP(nowCost(IT[id])*(1+t.value/100));toast(`New price tags: cost +${t.value}%`)}
+ else return;
+ renderPanel();prepUI()});
+$('panel').addEventListener('input',e=>{if(e.target.matches('input[data-brand]')){G.brand.name=e.target.value.trim().slice(0,18)||'La Bloc 14';hud()}});
+$('panel').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-price],input[data-par]'))e.target.blur()});
+$('prepl').addEventListener('click',e=>{const b=e.target.closest('button[data-pact]');if(b)act('restockall',b)});
+$('openBtn').onclick=()=>{if(G.phase==='prep'&&!modalOpen)openShop()};
+function setSpeed(s){speed=s;for(const b of $('speed').children)b.classList.toggle('on',+b.dataset.s===s)}
+$('speed').onclick=e=>{const b=e.target.closest('button');if(b)setSpeed(+b.dataset.s)};
+let prevSpeed=1;
+addEventListener('keydown',e=>{if(modalOpen&&e.key==='Tab'){const f=[...$('modal').querySelectorAll('button,input,select,a[href]')].filter(x=>!x.disabled);if(f.length){const a=f[0],z=f.at(-1);if(e.shiftKey&&(document.activeElement===a||!$('modal').contains(document.activeElement))){e.preventDefault();z.focus()}else if(!e.shiftKey&&(document.activeElement===z||!$('modal').contains(document.activeElement))){e.preventDefault();a.focus()}}return}
+ if(!modalOpen&&e.key==='Escape'&&drawer){closeDrawer();return}
+ if(e.key==='`'&&!e.target.matches('input,select,textarea')&&G){e.preventDefault();dbgToggle();return}if(modalOpen||e.target.matches('input,select,textarea'))return;if(e.code==='Space'){e.preventDefault();if(speed){prevSpeed=speed;setSpeed(0)}else setSpeed(prevSpeed)}if(e.key==='1')setSpeed(1);if(e.key==='2')setSpeed(2);if(e.key==='3')setSpeed(4)});
+setInterval(live,300);
+function tipAt(cxp,cyp){
+ if(!G)return null;const r=cv.getBoundingClientRect(),lx=(cxp-r.left)/r.width*MW*TS,ly=(cyp-r.top)/r.height*MH*TS;
+ const s=SP[G.tier];let hit=-1,bd=15;s.slots.forEach(([x,y],k)=>{const d=Math.hypot(P(x)-lx,P(y)-ly);if(d<bd&&G.disp[k]){bd=d;hit=k}});
+ const row=(a,b,c='')=>`<div class="tr"><span>${a}</span><span class="${c}">${b}</span></div>`;
+ if(hit>=0){const id=G.disp[hit],i=IT[id],nc=nowCost(i),p=G.price[id]||0,m=p/nc-1,rp=rivalP(id),st=stState(id);
+  return{x:P(s.slots[hit][0]),y:P(s.slots[hit][1]),h:`<b>${esc(i.name)}</b>${row('Your price',fmtP(p))}${row('Cost today',fmtP(nc))}${row('Profit',`${p-nc>=0?'+':'−'}${fmtP(Math.abs(p-nc))} (${Math.round(m*100)}%)`,marginCls(m))}${rp?row('Marian',fmtP(rp),'rv'):row('Street',fmtP(i.ref*G.rate))}${row('Stock',stTxt(id),st==='out'?'bad':st==='low'?'warn':'')}`}}
+ const k=RK;if(G.rival&&lx>P(k.x)&&lx<P(k.x+k.w)&&ly>P(k.y)-10&&ly<P(k.y+k.h)){const ids=Object.keys(G.rival.f).filter(id=>unlocked(IT[id])).sort((a,b)=>IT[a].cat.localeCompare(IT[b].cat));
+  return{x:P(k.x+k.w),y:P(k.y),h:`<b>Chioșc Marian</b>${ids.slice(0,12).map(id=>{const rp=rivalP(id),me=G.disp.includes(id)?G.price[id]:null;return row(esc(IT[id].name),fmtP(rp)+(me?` <small class="${me>rp*1.1?'warn':'ok'}">you ${fmtP(me).replace(' lei','')}</small>`:''))}).join('')}${ids.length>12?`<div class="tr"><span>…and ${ids.length-12} more</span></div>`:''}`}}
+ return null;
+}
+function showTip(e){const t=tipAt(e.clientX,e.clientY),el=$('tip');if(!t){el.hidden=true;cv.style.cursor='';return}cv.style.cursor='help';el.innerHTML=t.h;el.hidden=false;
+ const r=cv.getBoundingClientRect(),mb=$('mapbox').getBoundingClientRect(),sx=r.width/(MW*TS);let x=r.left-mb.left+t.x*sx+14,y=r.top-mb.top+t.y*sx-10;
+ const w=el.offsetWidth,h=el.offsetHeight;if(x+w>mb.width-6)x=r.left-mb.left+t.x*sx-w-14;if(y+h>mb.height-6)y=mb.height-h-6;el.style.left=Math.max(6,x)+'px';el.style.top=Math.max(6,y)+'px'}
+cv.addEventListener('pointermove',showTip);cv.addEventListener('pointerdown',showTip);cv.addEventListener('pointerleave',()=>{$('tip').hidden=true});
+let last=performance.now();
+function frame(now){
+ const rdt=Math.min(.1,(now-last)/1000);last=now;
+ if(G&&!modalOpen&&speed>0&&G.phase==='open'){let dt=rdt/DAYLEN*speed;while(dt>0&&G.phase==='open'){const h=Math.min(dt,.002);sim(h);dt-=h}}
+ else if(G&&G.phase!=='open'){moveWorkers(rdt*4);for(let j=cust.length-1;j>=0;j--){const c=cust[j];if(!c.path.length){cust.splice(j,1);continue}const tg=c.path[0],dx=tg.x-c.x,dy=tg.y-c.y,ds=Math.hypot(dx,dy),st=rdt*4;if(ds<=st){c.x=tg.x;c.y=tg.y;c.path.shift()}else{c.x+=dx/ds*st;c.y+=dy/ds*st}if(c.bub)c.bub.life-=rdt/DAYLEN}}
+ updWorld(modalOpen?0:rdt*(G&&G.phase==='open'?Math.max(1,speed):1));
+ cx.setTransform(dpr,0,0,dpr,0,0);draw();hud();
+ requestAnimationFrame(frame);
+}
+const saved=load();
+if(saved&&saved.week>0&&saved.offers){
+ G=saved;G.sh=G.sh||[];G.brand=G.brand||{name:'La Bloc 14',col:0};G.par=G.par||{};if(G.rival===undefined)G.rival=null;if(G.wk===undefined)G.wk=null;if(G.phase!=='prep'){G.phase='prep'}for(const w of G.workers){w.x=SP[G.tier].idle.x;w.y=SP[G.tier].idle.y}renderLog();renderPanel();prepUI();
+ ev('Welcome back',`You have a saved game from the week of ${fmtW(G.week)}, net worth ${fmtU(netWorth())}.`,[['Continue',()=>{}],['Start a new game',()=>{try{localStorage.removeItem(SAVE)}catch(e){}newGame()}]]);
+}else newGame();
+if(dbgOn)dbgToggle();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
